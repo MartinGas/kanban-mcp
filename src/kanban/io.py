@@ -5,9 +5,10 @@ Board file: `<epic dir>/kanban.md`. Format:
   the line, stripped.
 - Below a section header, bullet lines `- ID: goal` are tasks.
 
-Only sections owned by the MCP (per the Config) are parsed into the model;
-everything else (preamble, non-owned sections) is ignored. A duplicate owned
-header is a load error.
+Loading parses only sections owned by the MCP (per the Config); everything
+else (preamble, non-owned sections) is ignored. A duplicate owned header is a
+load error. Writing re-reads the file immediately before writing and merges:
+owned sections are rendered from the Board, un-managed content verbatim.
 """
 
 from __future__ import annotations
@@ -52,3 +53,61 @@ def parse_task(line: str) -> tuple[str, str] | None:
     if match := BULLET_RE.match(line):
         return match.group("id"), match.group("goal").strip()
     return None
+
+
+def render_board(board: models.Board) -> str:
+    """Render a Board to markdown: one `##` header per owned section + bullets."""
+    out: list[str] = []
+    for section in board.sections.values():
+        out.append(f"## {section.title}\n")
+        out.extend(f"- {task.id}: {task.goal}\n" for task in section.tasks.values())
+    return "".join(out)
+
+
+def _merged_lines(lines: Iterable[str], board: models.Board) -> Iterable[str]:
+    """Stream file lines preserving their order: un-managed content passes
+    through verbatim; a managed (owned) section is consumed without streaming
+    and written out from the board once it completes. Board sections not
+    present in the file are appended at the end."""
+    seen: set[str] = set()
+    managed_key: str | None = None
+
+    def render(key: str) -> Iterable[str]:
+        section = board.sections[key]
+        yield f"## {section.title}\n"
+        yield from (f"- {t.id}: {t.goal}\n" for t in section.tasks.values())
+
+    for line in lines:
+        if match := SECTION_RE.match(line):
+            if managed_key is not None:  # managed section completed: write it out
+                yield from render(managed_key)
+                seen.add(managed_key)
+                managed_key = None
+            
+            key = match.group("title").strip()
+            if (section := board.section(key)) is not None:
+                managed_key = section.title  # casefolded key, as stored on the board
+                continue
+            
+        if managed_key is None:
+            yield line if line.endswith("\n") else line + "\n"
+        
+    # flush remaining bit
+    if managed_key is not None:
+        yield from render(managed_key)
+        seen.add(managed_key)
+    # output sections created
+    for key in board.sections:
+        if key not in seen:
+            yield from render(key)
+
+
+def write_board(path: pathlib.Path, board: models.Board) -> None:
+    """Write a board file: re-read it immediately before writing and stream the
+    merge (owned sections overlaid from the board, un-managed content verbatim)
+    into a tmp file, then atomic os.replace. No locking (ADR D9)."""
+    tmp = path.with_name(path.name + ".tmp")
+    with path.open() as src, tmp.open("w") as dst:
+        for line in _merged_lines(src, board):
+            dst.write(line)
+    os.replace(tmp, path)

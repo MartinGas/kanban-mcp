@@ -57,3 +57,30 @@ def test_parse_markdown_ignores_tasks_under_non_owned_section():
     board = io._parse_markdown(text.splitlines(), CONFIG)
 
     assert grouping(board) == {"todo": {"T1"}}
+
+
+def test_merge_preserves_unmanaged_content_and_overlays_owned():
+    lines = [
+        "# Epic\n", "Next: T3\n", 
+        "\n",
+        "## TODO\n", "- T1: old\n",
+        "## Info\n", "some prose\n", "- note: not owned\n", 
+        "\n",
+    ]
+    board = models.Board(sections=[
+        models.Section("todo", [models.Task(id="T1", goal="new"), models.Task(id="T2", goal="added")]),
+    ])
+
+    assert "".join(io._merged_lines(lines, board)) == (
+        "# Epic\nNext: T3\n\n## todo\n- T1: new\n- T2: added\n## Info\nsome prose\n- note: not owned\n\n"
+    )
+
+
+def test_merge_appends_board_sections_missing_from_file():
+    lines = ["## todo\n", "- T1: x\n"]
+    board = models.Board(sections=[
+        models.Section("todo", [models.Task(id="T1", goal="x")]),
+        models.Section("done", [models.Task(id="T1", goal="x")]),
+    ])
+
+    assert "".join(io._merged_lines(lines, board)) == "## todo\n- T1: x\n## done\n- T1: x\n"
