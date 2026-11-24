@@ -42,3 +42,9 @@ may want to add/change backends.
 
 ### D7 — Board + task-file writes are two atomic writes, not one transaction
 Accepted for now.
+
+### D8 — MCP has full control over owned sections
+The board model is valid by construction: io parses only owned sections (config passed in), so the logic never validates sections — unknown content never enters the model and round-trips as raw text.
+
+### D9 — Race conditions are not handled for now (no locking around read-modify-write; supersedes the filelock part of D6)
+Single-user local files for now; revisit if concurrent access appears.
