@@ -1,8 +1,21 @@
 """FastMCP server: thin tool wrappers over ops, stdio transport by default."""
 
 from __future__ import annotations
+from . import io
+import pathlib
 
 from fastmcp import FastMCP
+
+
+# Canonical section order. `Info` holds epic-wide context, not tasks.
+SECTION_NAMES: set[str] = {
+    "todo",
+    "refined",
+    "in progress",
+    "rejected",
+    "blocked",
+    "done",
+}
 
 mcp = FastMCP("kanban")
 
@@ -16,14 +29,18 @@ def list_tasks(board_path: str, sections: list[str] | None = None) -> dict[str, 
         sections: List of sections to include. If none are provided, returns tasks for all sections.
 
     Returns:
-        Tasks grouped by section. Section requested that don't exist are dropped.
+        Tasks grouped by lowercased section. Section requested that don't exist are dropped.
     """
-    section_to_tasks = io.read_markdown(board_path)
-    if sections is None:
-        return {section: tasks for section, task in section_to_tasks.items()}
+    markdown = io.load_markdown(pathlib.Path(board_path))
+    board = io.parse_markdown(markdown)
     
-    return {section: tasks for section, task in section_to_tasks.items() if section in sections}
+    canonical = {name.casefold() for name in SECTION_NAMES}
+    if sections is None:
+        wanted = canonical
+    else:
+        wanted = {s.casefold() for s in sections} & canonical
 
+    return {s.title: [t.id for t in s.tasks] for s in board.sections if s.title.casefold() in wanted}
 
 @mcp.tool
 def move_task(board_path: str, id: str, target: str) -> None:
