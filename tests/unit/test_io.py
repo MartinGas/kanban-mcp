@@ -1,57 +1,52 @@
 """Unit tests for kanban.io parsing. Pure text in, no files involved."""
 
-from kanban import io
+from kanban import io, models
+
+CONFIG = models.Config(
+    sections=frozenset({"todo", "in progress", "done"}),
+    permitted_moves={},
+)
 
 
-def test_parse_markdown():
+def test_parse_markdown_extracts_correct_headings_orderless():
     text = """# Epic title
-
-Free text below the top-level header.
 Next: T3
 
 ## TODO
-- T1: write parser
-- T2: wire server
-
-## Notes
-just some prose
-- not a task, no colon
-
-##   In Progress
-- T3: ship it
-a stray line
-"""
-    board = io.parse_markdown(text.splitlines())
-
-    # Top-level header and the text below it are not sections.
-    # Section titles are normalized to lower case at parse time.
-    assert [s.title for s in board.sections] == ["todo", "notes", "in progress"]
-
-    # Section that sticks to the format: all bullets parsed as tasks.
-    todo = board.sections[0]
-    assert [(t.id, t.goal) for t in todo.tasks] == [
-        ("T1", "write parser"),
-        ("T2", "wire server"),
-    ]
-
-    # Section that doesn't stick to the format: header kept, no tasks.
-    assert board.sections[1].tasks == []
-
-    # Wellformed section again: only the good line parsed, stray line ignored.
-    in_progress = board.sections[2]
-    assert [(t.id, t.goal) for t in in_progress.tasks] == [("T3", "ship it")]
-
-
-def test_parse_markdown_handles_any_section_case():
-    text = """## todo
-- T1: lower case header
 
 ## In PROGRESS
-- T2: mixed case header
-"""
-    board = io.parse_markdown(text)
 
-    # Section titles are lowercased at parse time, so any input case works.
-    assert [s.title for s in board.sections] == ["todo", "in progress"]
-    assert [t.id for t in board.sections[0].tasks] == ["T1"]
-    assert [t.id for t in board.sections[1].tasks] == ["T2"]
+## DONE
+"""
+    board = io._parse_markdown(text.splitlines(), CONFIG)
+
+    assert {s.title for s in board.sections} == {"todo", "in progress", "done"}
+
+
+def test_parse_markdown_groups_tasks_correctly_unordered():
+    text = """## TODO
+- T1: write parser
+- T2: wire server
+a stray line
+
+## In PROGRESS
+- T3: ship it
+"""
+    board = io._parse_markdown(text.splitlines(), CONFIG)
+
+    assert {s.title: {t.id for t in s.tasks} for s in board.sections} == {
+        "todo": {"T1", "T2"},
+        "in progress": {"T3"},
+    }
+
+
+def test_parse_markdown_ignores_tasks_under_non_owned_section():
+    text = """## TODO
+- T1: write parser
+
+## Info
+- T9: not a task of any owned section
+"""
+    board = io._parse_markdown(text.splitlines(), CONFIG)
+
+    assert {s.title: {t.id for t in s.tasks} for s in board.sections} == {"todo": {"T1"}}

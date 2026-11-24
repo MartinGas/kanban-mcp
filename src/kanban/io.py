@@ -1,43 +1,49 @@
-"""Markdown parsing for boards.
+"""Markdown IO for boards.
 
 Board file: `<epic dir>/kanban.md`. Format:
 - A line starting with `##` starts a section; the section name is the rest of
   the line, stripped.
-- Below a section header, bullet lines `- ID: goal` are tasks. Everything
-  before the first section header and every non-bullet line is ignored.
+- Below a section header, bullet lines `- ID: goal` are tasks.
+
+Only sections owned by the MCP (per the Config) are parsed into the model;
+everything else (preamble, non-owned sections) is ignored. A duplicate owned
+header is a load error.
 """
 
 from __future__ import annotations
-import pathlib
-from typing import Iterable
 
+import os
+import pathlib
 import re
+from typing import Iterable
 
 from . import models
 
 SECTION_RE = re.compile(r"^##(?P<title>.*)$")
 BULLET_RE = re.compile(r"^-\s*(?P<id>[^:\s]+):(?P<goal>.*)$")
 
-def load_markdown(path: pathlib.Path) -> models.Board:
-    """Load Markdown file into list of lines"""
+
+def load_board(path: pathlib.Path, config: models.Config) -> models.Board:
+    """Load a board file into a Board (owned sections only)."""
     with path.open() as file:
-        return parse_markdown(file.readlines())
+        return _parse_markdown(file.readlines(), config)
 
-def parse_markdown(markdown: str | Iterable[str]) -> models.Board:
-    """Parse markdown into a Board.
 
-    Accepts raw text or an iterable of lines. Sections are lvl2 headings
-    (`## ...`), tasks are dash-bullets (`- ID: goal`).
-    """
-    lines = markdown.splitlines() if isinstance(markdown, str) else markdown
+def _parse_markdown(lines: Iterable[str], config: models.Config) -> models.Board:
+    """Parse markdown lines into a Board of owned sections."""
     board = models.Board()
     current: models.Section | None = None
+
     for line in lines:
         if match := SECTION_RE.match(line):
-            current = models.Section(title=match.group("title").strip().lower())
-            board.sections.append(current)
+            title = match.group("title").strip()
+            if title := config.canonize(title):
+                current = board.append(title)
+            else:
+                current = None
         elif current is not None and (task := parse_task(line)):
             current.tasks.append(models.Task(id=task[0], goal=task[1]))
+
     return board
 
 
