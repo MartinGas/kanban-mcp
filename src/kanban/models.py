@@ -54,6 +54,18 @@ class Section:
 
 @dataclass
 class Board:
-    """Kanban board as an ordered list of blocks."""
+    """Kanban board: the sections owned by the MCP (casefolded titles)."""
 
     sections: list[Section] = field(default_factory=list)
+
+    def append(self, title: str) -> Section:
+        """Insert new section with given title.
+
+        Raises:
+            ValueError: if section already exists
+        """
+        if any(s.title == title for s in self.sections):
+            raise ValueError(f"Tried to insert duplicate section {title}. Sections must be unique.")
+        
+        self.sections.append(Section(title, []))
+        return self.sections[-1]
