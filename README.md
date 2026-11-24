@@ -1,12 +1,10 @@
 # kanban
 
-MCP server for per-epic kanban boards stored as Markdown files. The board
-format and workflow semantics are specified in `SKILL.md` — that file is
-the source of truth for board mechanics.
+MCP server for per-epic kanban boards stored as Markdown files.
 
 ## Board location
 
-Every tool takes a `board` argument: an epic slug (`my-epic` resolves to
+Every tool takes a `board` argument: the epic's name (`my-epic` resolves to
 `.cache/my-epic/kanban.md` under the project root) or a path to a `kanban.md`
 file.
 

@@ -3,6 +3,7 @@
 ## Overview
 - MCP server (fastmcp, stdio) managing per-epic kanban boards stored as Markdown
 - `SKILL.md` is the format/mechanics spec — read it before changing board logic
+- `adr.md` holds the architecture decision record — check it before proposing design changes
 - `src/kanban/kanban.py` is the old prototype draft, kept for reference only; do not edit or build on it
 - Minimal tool surface first (`list_tasks`, `move_task`); workflows (capture, refine, start, ...) come later
 
@@ -25,6 +26,7 @@
 - `src/kanban/server.py`: FastMCP wiring (thin), entry point `main()`
 - `tests/`: pytest, one test module per source module
 - `SKILL.md`: board format + workflow spec (source of truth for semantics)
+- `adr.md`: architecture decision record (D1–D10, blind spots, deferred items)
 
 ## Agent Behavior
 - Communicate concisely and directly
@@ -48,6 +50,8 @@
 ## Guardrails
 - **Always** provide a summary of work at the end of each task
 - **Always** flag design issues with impact (interfaces, semantics, algorithms) upfront to resolve with dev
-- **Mostly** make small, localized changes that are easy to review, then commit
+- **Mostly** make small, localized changes that are easy to review
 - **Usually** fill in minor details as you go. Always state your interpretation or choices in summary of work
 - **Rarely** execute scripts, you'll always have to ask and interrupt the workflow. Use built-in shell tools instead.
+- **Never** git commit
+- **Never** run commands without being asked for it
