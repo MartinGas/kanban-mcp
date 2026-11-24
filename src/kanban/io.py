@@ -42,7 +42,7 @@ def _parse_markdown(lines: Iterable[str], config: models.Config) -> models.Board
             else:
                 current = None
         elif current is not None and (task := parse_task(line)):
-            current.tasks.append(models.Task(id=task[0], goal=task[1]))
+            current.add(models.Task(id=task[0], goal=task[1]))
 
     return board
 

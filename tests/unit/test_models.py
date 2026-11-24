@@ -10,8 +10,8 @@ def test_board_append_inserts_new_section():
     section = board.append("todo")
 
     assert section.title == "todo"
-    assert section.tasks == []
-    assert board.sections == [section]
+    assert section.tasks == {}
+    assert board.sections == {"todo": section}
 
 
 def test_board_append_duplicate_raises_value_error():
@@ -20,3 +20,16 @@ def test_board_append_duplicate_raises_value_error():
 
     with pytest.raises(ValueError):
         board.append("todo")
+
+
+def test_section_task_lookup_is_case_insensitive():
+    section = models.Section("todo", [models.Task(id="T1", goal="x")])
+
+    assert section.task("t1").id == "T1"
+
+
+def test_section_pop_task_removes_task():
+    section = models.Section("todo", [models.Task(id="T1", goal="x")])
+    section.pop_task("T1")
+
+    assert section.task("T1") is None

@@ -8,11 +8,18 @@ CONFIG = models.Config(
 )
 
 
+def grouping(board: models.Board) -> dict[str, set[str]]:
+    return {title: {t.id for t in s.tasks.values()} for title, s in board.sections.items()}
+
+
 def test_parse_markdown_extracts_correct_headings_orderless():
     text = """# Epic title
 Next: T3
 
 ## TODO
+
+## Info
+not an owned section
 
 ## In PROGRESS
 
@@ -20,7 +27,7 @@ Next: T3
 """
     board = io._parse_markdown(text.splitlines(), CONFIG)
 
-    assert {s.title for s in board.sections} == {"todo", "in progress", "done"}
+    assert set(board.sections) == {"todo", "in progress", "done"}
 
 
 def test_parse_markdown_groups_tasks_correctly_unordered():
@@ -34,7 +41,7 @@ a stray line
 """
     board = io._parse_markdown(text.splitlines(), CONFIG)
 
-    assert {s.title: {t.id for t in s.tasks} for s in board.sections} == {
+    assert grouping(board) == {
         "todo": {"T1", "T2"},
         "in progress": {"T3"},
     }
@@ -49,4 +56,4 @@ def test_parse_markdown_ignores_tasks_under_non_owned_section():
 """
     board = io._parse_markdown(text.splitlines(), CONFIG)
 
-    assert {s.title: {t.id for t in s.tasks} for s in board.sections} == {"todo": {"T1"}}
+    assert grouping(board) == {"todo": {"T1"}}

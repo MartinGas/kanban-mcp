@@ -46,8 +46,12 @@ def list_tasks(board_path: str, sections: list[str] | None = None) -> dict[str, 
     if sections is None:
         wanted = config.sections
     else:
-        wanted = [canonized for s in sections if (canonized := config.canonize(s)) is not None]
-    return {s.title: [t.id for t in s.tasks] for s in board.sections if s.title.casefold() in wanted}
+        wanted = {canonized for s in sections if (canonized := config.canonize(s)) is not None}
+    return {
+        title: [t.id for t in s.tasks.values()]
+        for title, s in board.sections.items()
+        if title in wanted
+    }
 
 @mcp.tool
 def move_task(board_path: str, id: str, target: str) -> None:

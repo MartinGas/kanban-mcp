@@ -25,17 +25,13 @@ def move_task(config: models.Config, board: models.Board, id: str, target: str) 
     target_key = config.canonize(target)
     if target_key is None:
         raise ValueError(f"unknown target section: {target!r}")
-    
-    matches = [(s, t) for s in board.sections for t in s.tasks if t.id.casefold() == id.casefold()]
-    if not matches:
+    source = next((s for s in board.sections.values() if s.task(id) is not None), None)
+    if source is None:
         raise ValueError(f"unknown task: {id!r}")
-    
-    source, task = matches[0]
     if not config.can_move(source.title, target_key):
         raise ValueError(f"move {source.title!r} -> {target_key!r} not permitted")
-    
-    source.tasks.remove(task)
-    destination = next((s for s in board.sections if s.title == target_key), None)
+    task = source.pop_task(id)
+    destination = board.section(target_key)
     if destination is None:
         destination = board.append(target_key)
-    destination.tasks.append(task)
+    destination.add(task)

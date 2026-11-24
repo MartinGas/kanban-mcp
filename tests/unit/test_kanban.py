@@ -18,7 +18,7 @@ T1 = models.Task(id="T1", goal="write parser")
 
 
 def grouping(board: models.Board) -> dict[str, set[str]]:
-    return {s.title: {t.id for t in s.tasks} for s in board.sections}
+    return {title: {t.id for t in s.tasks.values()} for title, s in board.sections.items()}
 
 
 def test_move_task_moves_to_permitted_section():
