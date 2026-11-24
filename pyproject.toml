@@ -6,7 +6,7 @@ readme = "README.md"
 authors = [
     { name = "Martin", email = "martin@localhost.localdomain" }
 ]
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 dependencies = [
     "fastmcp>=4.2.5",
     "filelock>=4.3.1",
@@ -14,6 +14,12 @@ dependencies = [
 
 [project.scripts]
 kanban = "kanban.server:main"
+
+[dependency-groups]
+dev = ["pytest>=8.0"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
 
 [build-system]
 requires = ["uv_build>=0.13.7,<0.14.0"]
