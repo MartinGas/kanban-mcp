@@ -18,10 +18,10 @@ from . import models
 SECTION_RE = re.compile(r"^##(?P<title>.*)$")
 BULLET_RE = re.compile(r"^-\s*(?P<id>[^:\s]+):(?P<goal>.*)$")
 
-def load_markdown(path: pathlib.Path) -> list[str]:
+def load_markdown(path: pathlib.Path) -> models.Board:
     """Load Markdown file into list of lines"""
     with path.open() as file:
-        return file.readlines()
+        return parse_markdown(file.readlines())
 
 def parse_markdown(markdown: str | Iterable[str]) -> models.Board:
     """Parse markdown into a Board.

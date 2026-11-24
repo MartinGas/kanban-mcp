@@ -31,9 +31,7 @@ def list_tasks(board_path: str, sections: list[str] | None = None) -> dict[str, 
     Returns:
         Tasks grouped by lowercased section. Section requested that don't exist are dropped.
     """
-    markdown = io.load_markdown(pathlib.Path(board_path))
-    board = io.parse_markdown(markdown)
-    
+    board = io.load_markdown(pathlib.Path(board_path))    
     canonical = {name.casefold() for name in SECTION_NAMES}
     if sections is None:
         wanted = canonical
