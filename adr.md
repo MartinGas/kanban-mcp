@@ -17,8 +17,10 @@ Pointers, not a spec — details live in `SKILL.md` and the code.
 Ergonomic SDK with stdio built in; portable interpreter floor, standard tooling.
 
 ### D2 — Persistence: Markdown files, one board per epic
-`.cache/<name>/kanban.md` under the project root; the `board` arg is the epic's name
-or a `.md` path. Boards belong to a project and stay human-readable and diffable.
+The caller specifies where the board lives (`board` arg = epic dir or `.md` path);
+the board file is `kanban.md` inside it. Boards stay human-readable and diffable.
+Name-based resolution (`.cache/<name>/`) dropped for now — simpler for the caller to
+pass the location.
 
 ### D3 — API: minimal and ID-centric
 `list_tasks` and `move_task`; IDs (`T7`) are the currency, passed back and forth.
@@ -27,6 +29,7 @@ or a `.md` path. Boards belong to a project and stay human-readable and diffable
 - `server.py` = API + defaults
 - `board.py` = models + pure logic
 - `io.py` = isolates IO + markdown parsing + all file mechanics
+- `models.py` = abstract internal data model
 
 ### D5 — Sections: data on the board, not constants in logic
 Extra sections are allowed even if the mechanics don't use them; they remain untouched.
