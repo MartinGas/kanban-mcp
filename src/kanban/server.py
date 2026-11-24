@@ -4,45 +4,36 @@ from __future__ import annotations
 
 from fastmcp import FastMCP
 
-from . import ops, storage
-
 mcp = FastMCP("kanban")
 
 
 @mcp.tool
-def list_tasks(board: str, section: str | None = None) -> dict[str, object]:
+def list_tasks(board_name: str, sections: list[str] | None = None) -> dict[str, list[str]]:
     """List tasks on a kanban board.
 
     Args:
-        board: epic slug (resolves to .cache/<slug>/kanban.md under the
-            project root) or a path to a kanban.md file.
-        section: optional section filter (TODO, Refined, In Progress,
-            Rejected, Blocked, Done); omit for all sections.
+        board_name: Name of the board.
+        sections: List of sections to include. If none are provided, returns tasks for all sections.
 
     Returns:
-        Dict with board path, total count, and tasks grouped by section.
+        Tasks grouped by section. Section requested that don't exist are dropped.
     """
-    return ops.list_tasks(storage.resolve_board_path(board), section)
+    pass
 
 
 @mcp.tool
-def move_task(board: str, id: str, target: str) -> dict[str, object]:
-    """Move a task to another section.
-
-    The board bullet is moved verbatim and `Status:` in the task's file
-    (tasks/<id>.md next to the board) is stamped in the same step.
+def move_task(board_name: str, id: str, target: str) -> None:
+    """Move a task verbatim to another section.
 
     Args:
-        board: epic slug or path to a kanban.md file (see list_tasks).
-        id: task label, e.g. 'T7'.
-        target: target section, one of TODO, Refined, In Progress, Rejected,
-            Blocked, Done.
-
-    Returns:
-        Dict with the moved task; "task_file" reports "updated" or "missing".
+        board_name: Name of the board.
+        id: task identifier, e.g. 'T7'.
+        target: target section to move ID to.
+    
+    Raises:
+        ValueError: If task cannot be moved to targeted section.
     """
-    return ops.move_task(storage.resolve_board_path(board), id, target)
-
+    pass
 
 def main() -> None:
     """Run the MCP server (stdio)."""
