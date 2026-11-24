@@ -1,21 +1,31 @@
 """FastMCP server: thin tool wrappers over ops, stdio transport by default."""
 
 from __future__ import annotations
-from . import io
+from . import io, kanban, models
 import pathlib
 
 from fastmcp import FastMCP
 
 
 # Canonical section order. `Info` holds epic-wide context, not tasks.
-SECTION_NAMES: set[str] = {
+SECTION_NAMES = frozenset([
     "todo",
     "refined",
     "in progress",
     "rejected",
     "blocked",
     "done",
+])
+PERMITTED_MOVES = {
+    "todo": frozenset(["refined", "rejected"]),
+    "refined": frozenset(["in progress", "rejected"]),
+    "in progress": frozenset(["done", "blocked", "rejected"]),
+    "rejected": frozenset([]),
+    "blocked": frozenset(["in progress", "rejected"]),
+    "done": frozenset([]),
 }
+
+config = models.Config(SECTION_NAMES, PERMITTED_MOVES)
 
 mcp = FastMCP("kanban")
 
@@ -31,13 +41,12 @@ def list_tasks(board_path: str, sections: list[str] | None = None) -> dict[str, 
     Returns:
         Tasks grouped by lowercased section. Section requested that don't exist are dropped.
     """
-    board = io.load_markdown(pathlib.Path(board_path))    
-    canonical = {name.casefold() for name in SECTION_NAMES}
+    board = io.load_board(pathlib.Path(board_path), config)
+    
     if sections is None:
-        wanted = canonical
+        wanted = config.sections
     else:
-        wanted = {s.casefold() for s in sections} & canonical
-
+        wanted = [canonized for s in sections if (canonized := config.canonize(s)) is not None]
     return {s.title: [t.id for t in s.tasks] for s in board.sections if s.title.casefold() in wanted}
 
 @mcp.tool
