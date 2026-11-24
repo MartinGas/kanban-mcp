@@ -34,7 +34,7 @@ def parse_markdown(markdown: str | Iterable[str]) -> models.Board:
     current: models.Section | None = None
     for line in lines:
         if match := SECTION_RE.match(line):
-            current = models.Section(title=match.group("title").strip())
+            current = models.Section(title=match.group("title").strip().lower())
             board.sections.append(current)
         elif current is not None and (task := parse_task(line)):
             current.tasks.append(models.Task(id=task[0], goal=task[1]))
