@@ -63,7 +63,10 @@ def test_move_task_unknown_target_raises():
 def test_move_task_not_permitted_raises():
     board = models.Board(sections=[models.Section("todo", [T1])])
 
-    with pytest.raises(ValueError):
+    with pytest.raises(
+        ValueError,
+        match="cannot move task 'T1' from section 'todo' to section 'done': not permitted by kanban rules",
+    ):
         kanban.move_task(CONFIG, board, "T1", "done")
 
 

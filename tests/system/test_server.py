@@ -1,4 +1,7 @@
-"""System tests: drive the MCP server in-memory against a real board file."""
+"""System tests: end-to-end workflows driving the MCP server against real board files.
+
+Each test follows GIVEN / WHEN / THEN.
+"""
 
 import asyncio
 import pathlib
@@ -25,25 +28,6 @@ BOARD_MD = (
     "- T0: init\n"
 )
 
-# After moving T1 -> refined: managed sections are re-rendered from the board
-# (casefolded headers), un-managed content (preamble, Info) stays verbatim, and
-# the newly created `refined` section is appended at the end.
-BOARD_MD_AFTER_MOVE = (
-    "# Demo epic\n"
-    "\n"
-    "## Info\n"
-    "some context\n"
-    "\n"
-    "## todo\n"
-    "- T2: wire server\n"
-    "## in progress\n"
-    "- T3: ship it\n"
-    "## done\n"
-    "- T0: init\n"
-    "## refined\n"
-    "- T1: write parser\n"
-)
-
 
 def make_board(tmp_path: pathlib.Path) -> pathlib.Path:
     path = tmp_path / "kanban.md"
@@ -51,99 +35,123 @@ def make_board(tmp_path: pathlib.Path) -> pathlib.Path:
     return path
 
 
-def test_list_tasks_over_mcp(tmp_path):
-    path = make_board(tmp_path)
-
-    async def scenario():
+def query_ids(path: pathlib.Path) -> dict[str, list[str]]:
+    """WHEN step helper: query the task identifiers via the MCP server."""
+    async def run():
         async with Client(server.mcp) as client:
             return (await client.call_tool("list_tasks", {"board_path": str(path)})).data
 
-    assert asyncio.run(scenario()) == {
-        "todo": ["T1", "T2"],
-        "in progress": ["T3"],
-        "done": ["T0"],
-    }
+    return asyncio.run(run())
 
 
-def test_move_task_over_mcp_updates_file(tmp_path):
+def test_query_identifiers_of_preexisting_board(tmp_path):
+    # GIVEN a pre-existing board
     path = make_board(tmp_path)
 
-    async def scenario():
+    # WHEN I query the task identifiers
+    listing = query_ids(path)
+
+    # THEN I get the ones on the board
+    assert listing == {"todo": ["T1", "T2"], "in progress": ["T3"], "done": ["T0"]}
+
+
+def test_insert_into_missing_board_then_query(tmp_path):
+    # GIVEN no pre-existing board
+    path = tmp_path / "kanban.md"
+    assert not path.exists()
+
+    # WHEN I insert new TODO items and then query the items
+    async def run():
         async with Client(server.mcp) as client:
-            await client.call_tool(
-                "move_task", {"board_path": str(path), "id": "t1", "target": "REFINED"}
-            )
+            first = await client.call_tool("insert_task", {"board_path": str(path), "goal": "write parser"})
+            second = await client.call_tool("insert_task", {"board_path": str(path), "goal": "wire server"})
+            listing = (await client.call_tool("list_tasks", {"board_path": str(path)})).data
+            return first.data, second.data, listing
+
+    first_id, second_id, listing = asyncio.run(run())
+
+    # THEN I get what I put in, under ids inferred from the board on disk
+    assert (first_id, second_id) == ("T1", "T2")
+    assert listing == {"todo": ["T1", "T2"]}
+    assert path.read_text() == "## todo\n- T1: write parser\n- T2: wire server\n"
+
+
+def test_move_task_through_workflow_until_done(tmp_path):
+    # GIVEN a pre-existing board with T1 in TODO
+    path = make_board(tmp_path)
+
+    # WHEN I move T1 from TODO to Refined to In Progress to Blocked to In Progress to Done
+    async def run():
+        async with Client(server.mcp) as client:
+            for target in ["refined", "in progress", "blocked", "in progress", "done"]:
+                await client.call_tool(
+                    "move_task",
+                    {"board_path": str(path), "id": "T1", "target": target},
+                )
             return (await client.call_tool("list_tasks", {"board_path": str(path)})).data
 
-    assert asyncio.run(scenario()) == {
+    listing = asyncio.run(run())
+
+    # THEN the moves are reflected in the query and on disk
+    assert listing == {
         "todo": ["T2"],
-        "refined": ["T1"],
         "in progress": ["T3"],
-        "done": ["T0"],
+        "done": ["T0", "T1"],
+        "refined": [],
+        "blocked": [],
     }
-    assert path.read_text() == BOARD_MD_AFTER_MOVE
+    assert path.read_text() == (
+        "# Demo epic\n"
+        "\n"
+        "## Info\n"
+        "some context\n"
+        "\n"
+        "## todo\n"
+        "- T2: wire server\n"
+        "## in progress\n"
+        "- T3: ship it\n"
+        "## done\n"
+        "- T0: init\n"
+        "- T1: write parser\n"
+        "## refined\n"
+        "## blocked\n"
+    )
 
 
-def test_move_task_unknown_target_over_mcp_raises(tmp_path):
+def test_move_unknown_task_errors_helpfully(tmp_path):
+    # GIVEN a pre-existing board
     path = make_board(tmp_path)
 
-    async def scenario():
+    # WHEN I try to move a task that doesn't exist on the board
+    async def run():
         async with Client(server.mcp) as client:
             await client.call_tool(
-                "move_task", {"board_path": str(path), "id": "T1", "target": "info"}
+                "move_task",
+                {"board_path": str(path), "id": "T99", "target": "refined"},
             )
 
-    with pytest.raises(Exception):
-        asyncio.run(scenario())
-
-
-def test_move_task_disallowed_move_over_mcp_raises(tmp_path):
-    path = make_board(tmp_path)
-
-    async def scenario():
-        async with Client(server.mcp) as client:
-            await client.call_tool(
-                "move_task", {"board_path": str(path), "id": "T1", "target": "done"}
-            )
-
-    with pytest.raises(Exception):
-        asyncio.run(scenario())
+    # THEN I get an error saying the task doesn't exist
+    with pytest.raises(Exception, match="unknown task: 'T99'"):
+        asyncio.run(run())
     assert path.read_text() == BOARD_MD  # board file untouched on error
 
 
-# After inserting a task: the new bullet is appended to the todo section
-# (re-rendered casefolded), un-managed content (preamble, Info) stays verbatim.
-# The counter is derived from the highest existing task id: T0..T3 -> new id T4.
-BOARD_MD_AFTER_INSERT = (
-    "# Demo epic\n"
-    "\n"
-    "## Info\n"
-    "some context\n"
-    "\n"
-    "## todo\n"
-    "- T1: write parser\n"
-    "- T2: wire server\n"
-    "- T4: add tests\n"
-    "## in progress\n"
-    "- T3: ship it\n"
-    "## done\n"
-    "- T0: init\n"
-)
-
-
-def test_insert_task_over_mcp_inserts_and_returns_id(tmp_path):
+def test_move_task_to_disallowed_section_errors_helpfully(tmp_path):
+    # GIVEN a pre-existing board with T1 in TODO
     path = make_board(tmp_path)
 
-    async def scenario():
+    # WHEN I try to move T1 from TODO directly to DONE
+    async def run():
         async with Client(server.mcp) as client:
-            result = await client.call_tool(
-                "insert_task", {"board_path": str(path), "goal": "add tests"}
+            await client.call_tool(
+                "move_task",
+                {"board_path": str(path), "id": "T1", "target": "done"},
             )
-            listing = (await client.call_tool("list_tasks", {"board_path": str(path)})).data
-            return result.data, listing
 
-    new_id, listing = asyncio.run(scenario())
-
-    assert new_id == "T4"
-    assert listing == {"todo": ["T1", "T2", "T4"], "in progress": ["T3"], "done": ["T0"]}
-    assert path.read_text() == BOARD_MD_AFTER_INSERT
+    # THEN I get an error saying the move is not allowed by the kanban rules
+    with pytest.raises(
+        Exception,
+        match="cannot move task 'T1' from section 'todo' to section 'done': not permitted by kanban rules",
+    ):
+        asyncio.run(run())
+    assert path.read_text() == BOARD_MD  # board file untouched on error

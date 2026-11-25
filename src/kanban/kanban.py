@@ -9,8 +9,8 @@ def move_task(config: models.Config, board: models.Board, id: str, target: str) 
     """Move task ``id`` to section ``target``; the task itself is moved verbatim.
 
     IDs and section names match case-insensitively; the task keeps its
-    original ID. If the target section is owned but not on the board yet,
-    it is created.
+    original ID and is looked up in all owned sections. If the target section
+    is owned but not on the board yet, it is created.
 
     Args:
         config: Owned sections and permitted moves between them.
@@ -29,7 +29,10 @@ def move_task(config: models.Config, board: models.Board, id: str, target: str) 
     if source is None:
         raise ValueError(f"unknown task: {id!r}")
     if not config.can_move(source.title, target_key):
-        raise ValueError(f"move {source.title!r} -> {target_key!r} not permitted")
+        raise ValueError(
+            f"cannot move task {id!r} from section {source.title!r} to section {target_key!r}: "
+            "not permitted by kanban rules"
+        )
     task = source.pop_task(id)
     destination = board.section(target_key)
     if destination is None:

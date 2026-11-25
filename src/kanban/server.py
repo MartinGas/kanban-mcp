@@ -79,11 +79,11 @@ def move_task(board_path: str, id: str, target: str) -> None:
 
     Args:
         board_path: Path to epic directory.
-        id: task identifier, e.g. 'T7'.
-        target: target section to move ID to.
-    
+        id: Task identifier, e.g. 'T7'.
+        target: Target section to move ID to.
+
     Raises:
-        ValueError: If task cannot be moved to targeted section.
+        ValueError: If the task cannot be moved to the targeted section.
     """
     path = pathlib.Path(board_path)
     board = io.load_board(path, config)
