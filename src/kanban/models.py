@@ -77,7 +77,13 @@ class Board:
     """Kanban board: owned sections indexed by casefolded title."""
 
     def __init__(self, sections: Iterable[Section] = ()) -> None:
+        """Initialize a board.
+
+        Args:
+            sections: Initial sections of the board.
+        """
         self._sections: dict[str, Section] = {s.title.casefold(): s for s in sections}
+        self.next_id = 1  # task id counter (T<n>); the parser initializes it from the board file
 
     @property
     def sections(self) -> Mapping[str, Section]:

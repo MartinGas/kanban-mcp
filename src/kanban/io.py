@@ -22,6 +22,7 @@ from . import models
 
 SECTION_RE = re.compile(r"^##(?P<title>.*)$")
 BULLET_RE = re.compile(r"^-\s*(?P<id>[^:\s]+):(?P<goal>.*)$")
+TASK_ID_RE = re.compile(r"^[Tt](\d+)$")
 
 
 def load_board(path: pathlib.Path, config: models.Config) -> models.Board:
@@ -31,9 +32,21 @@ def load_board(path: pathlib.Path, config: models.Config) -> models.Board:
 
 
 def _parse_markdown(lines: Iterable[str], config: models.Config) -> models.Board:
-    """Parse markdown lines into a Board of owned sections."""
+    """Parse markdown lines into a Board of owned sections.
+
+    The task counter (`board.next_id`) is set to one past the highest task
+    id on the board (1 if there are no tasks).
+
+    Args:
+        lines: Lines of the board file.
+        config: Owned sections; un-owned sections are skipped.
+
+    Returns:
+        The parsed board.
+    """
     board = models.Board()
     current: models.Section | None = None
+    max_id = 0
 
     for line in lines:
         if match := SECTION_RE.match(line):
@@ -43,15 +56,27 @@ def _parse_markdown(lines: Iterable[str], config: models.Config) -> models.Board
             else:
                 current = None
         elif current is not None and (task := parse_task(line)):
-            current.add(models.Task(id=task[0], goal=task[1]))
+            current.add(task)
+            if id_num := TASK_ID_RE.match(task.id):
+                max_id = max(max_id, int(id_num.group(1)))
 
+    board.next_id = max_id + 1
     return board
 
 
-def parse_task(line: str) -> tuple[str, str] | None:
-    """Parse a bullet line `- ID: goal` into (id, goal); None if not a task."""
+def parse_task(line: str) -> models.Task | None:
+    """Parse a task bullet line.
+
+    Args:
+        line: A single line of a board file.
+
+    Returns:
+        The parsed Task if the line matches the `- ID: goal` bullet format,
+        else None.
+    """
     if match := BULLET_RE.match(line):
-        return match.group("id"), match.group("goal").strip()
+        return models.Task(id=match.group("id").strip(), goal=match.group("goal").strip())
+    
     return None
 
 

@@ -14,7 +14,6 @@ def grouping(board: models.Board) -> dict[str, set[str]]:
 
 def test_parse_markdown_extracts_correct_headings_orderless():
     text = """# Epic title
-Next: T3
 
 ## TODO
 
@@ -61,7 +60,7 @@ def test_parse_markdown_ignores_tasks_under_non_owned_section():
 
 def test_merge_preserves_unmanaged_content_and_overlays_owned():
     lines = [
-        "# Epic\n", "Next: T3\n", 
+        "# Epic\n",
         "\n",
         "## TODO\n", "- T1: old\n",
         "## Info\n", "some prose\n", "- note: not owned\n", 
@@ -72,7 +71,7 @@ def test_merge_preserves_unmanaged_content_and_overlays_owned():
     ])
 
     assert "".join(io._merged_lines(lines, board)) == (
-        "# Epic\nNext: T3\n\n## todo\n- T1: new\n- T2: added\n## Info\nsome prose\n- note: not owned\n\n"
+        "# Epic\n\n## todo\n- T1: new\n- T2: added\n## Info\nsome prose\n- note: not owned\n\n"
     )
 
 
@@ -84,3 +83,17 @@ def test_merge_appends_board_sections_missing_from_file():
     ])
 
     assert "".join(io._merged_lines(lines, board)) == "## todo\n- T1: x\n## done\n- T1: x\n"
+
+
+def test_parse_markdown_initializes_counter_one_past_highest_task_id():
+    text = "## TODO\n- T1: a\n- T3: b\n"
+
+    board = io._parse_markdown(text.splitlines(), CONFIG)
+
+    assert board.next_id == 4
+
+
+def test_parse_markdown_counter_defaults_to_one_without_tasks():
+    board = io._parse_markdown([], CONFIG)
+
+    assert board.next_id == 1
