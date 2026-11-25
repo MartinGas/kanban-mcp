@@ -54,6 +54,26 @@ def list_tasks(board_path: str, sections: list[str] | None = None) -> dict[str, 
     }
 
 @mcp.tool
+def insert_task(board_path: str, goal: str) -> str:
+    """Insert task as TODO into board.
+
+    Tasks are characterized by their goal.
+    Good goals are easy to verify and offer a clear path how to achieve them.
+
+    Args:
+        board_path: Path to epic directory.
+        goal: Describes the goal of the task. 
+
+    Returns:
+        Task ID for the newly inserted task.
+    """
+    path = pathlib.Path(board_path)
+    board = io.load_board(path, config)
+    new_id = kanban.insert_task(config, board, goal)
+    io.write_board(path, board)
+    return new_id
+
+@mcp.tool
 def move_task(board_path: str, id: str, target: str) -> None:
     """Move a task verbatim to another section.
 

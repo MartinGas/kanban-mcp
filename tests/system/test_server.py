@@ -10,7 +10,6 @@ from kanban import server
 
 BOARD_MD = (
     "# Demo epic\n"
-    "Next: T3\n"
     "\n"
     "## Info\n"
     "some context\n"
@@ -31,7 +30,6 @@ BOARD_MD = (
 # the newly created `refined` section is appended at the end.
 BOARD_MD_AFTER_MOVE = (
     "# Demo epic\n"
-    "Next: T3\n"
     "\n"
     "## Info\n"
     "some context\n"
@@ -111,3 +109,41 @@ def test_move_task_disallowed_move_over_mcp_raises(tmp_path):
     with pytest.raises(Exception):
         asyncio.run(scenario())
     assert path.read_text() == BOARD_MD  # board file untouched on error
+
+
+# After inserting a task: the new bullet is appended to the todo section
+# (re-rendered casefolded), un-managed content (preamble, Info) stays verbatim.
+# The counter is derived from the highest existing task id: T0..T3 -> new id T4.
+BOARD_MD_AFTER_INSERT = (
+    "# Demo epic\n"
+    "\n"
+    "## Info\n"
+    "some context\n"
+    "\n"
+    "## todo\n"
+    "- T1: write parser\n"
+    "- T2: wire server\n"
+    "- T4: add tests\n"
+    "## in progress\n"
+    "- T3: ship it\n"
+    "## done\n"
+    "- T0: init\n"
+)
+
+
+def test_insert_task_over_mcp_inserts_and_returns_id(tmp_path):
+    path = make_board(tmp_path)
+
+    async def scenario():
+        async with Client(server.mcp) as client:
+            result = await client.call_tool(
+                "insert_task", {"board_path": str(path), "goal": "add tests"}
+            )
+            listing = (await client.call_tool("list_tasks", {"board_path": str(path)})).data
+            return result.data, listing
+
+    new_id, listing = asyncio.run(scenario())
+
+    assert new_id == "T4"
+    assert listing == {"todo": ["T1", "T2", "T4"], "in progress": ["T3"], "done": ["T0"]}
+    assert path.read_text() == BOARD_MD_AFTER_INSERT
