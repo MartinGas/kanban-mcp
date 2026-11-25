@@ -12,6 +12,11 @@ class Config:
 
     All names are stored casefolded, so matching is case-insensitive by
     construction and the sets can be used directly for computation.
+
+    Attributes:
+        sections: Owned section names (stored casefolded).
+        permitted_moves: Casefolded source section mapped to the casefolded
+            target sections a task may move to.
     """
 
     sections: frozenset[str]
@@ -25,56 +30,114 @@ class Config:
         }
 
     def canonize(self, title: str) -> str | None:
-        """Casefolded canonical name for a title; None if not an owned section."""
+        """Canonicalize a section title.
+
+        Args:
+            title: Section title as written, any case.
+
+        Returns:
+            The casefolded canonical name if `title` is an owned section,
+            else None.
+        """
         key = title.casefold()
         return key if key in self.sections else None
 
     def can_move(self, source: str, target: str) -> bool:
-        """Whether a task may move from `source` to `target` (case-insensitive)."""
+        """Check whether a task may move between two sections.
+
+        Args:
+            source: Source section title (case-insensitive).
+            target: Target section title (case-insensitive).
+
+        Returns:
+            True if the move is permitted by the config, else False.
+        """
         return target.casefold() in self.permitted_moves.get(source.casefold(), frozenset())
 
 
 @dataclass
 class Task:
-    """One task bullet on the board."""
+    """One task bullet on the board.
+
+    Attributes:
+        id: Unique identifier of the task within a board, e.g. 'T7'.
+        goal: One-line goal of the task (its acceptance criterion).
+    """
 
     id: str
-    """Unique identifier of the task within a board."""
-
     goal: str
-    """Goal of the task as a one-line acceptance criterion."""
 
 
 class Section:
     """Owned section of a kanban board; tasks indexed by casefolded task id.
 
     Construct with a plain list of tasks; mutate via add/pop_task.
+
+    Attributes:
+        title: Casefolded canonical section name.
     """
 
     def __init__(self, title: str, tasks: Iterable[Task] = ()) -> None:
+        """Initialize a section.
+
+        Args:
+            title: Section title; stored casefolded as the canonical name.
+            tasks: Initial tasks of the section.
+        """
         self.title = title  # casefolded canonical name
         self._tasks: dict[str, Task] = {t.id.casefold(): t for t in tasks}
 
     @property
     def tasks(self) -> Mapping[str, Task]:
-        """Tasks by casefolded id (read-only; mutate via add/pop_task)."""
+        """Tasks by casefolded id.
+
+        Returns:
+            Read-only mapping of casefolded task id to Task; mutate the
+            section via add/pop_task.
+        """
         return self._tasks
 
     def task(self, id: str) -> Task | None:
-        """Task by id (case-insensitive); None if absent."""
+        """Look up a task by id.
+
+        Args:
+            id: Task id (case-insensitive).
+
+        Returns:
+            The task with that id, or None if absent.
+        """
         return self._tasks.get(id.casefold())
 
     def add(self, task: Task) -> None:
-        """Insert task, indexed by casefolded id."""
+        """Insert a task, indexed by casefolded id.
+
+        Args:
+            task: The task to add; replaces any existing task with the same id.
+        """
         self._tasks[task.id.casefold()] = task
 
     def pop_task(self, id: str) -> Task:
-        """Remove and return the task with id (case-insensitive)."""
+        """Remove and return a task.
+
+        Args:
+            id: Task id (case-insensitive).
+
+        Returns:
+            The removed task.
+
+        Raises:
+            KeyError: If no task with `id` exists.
+        """
         return self._tasks.pop(id.casefold())
 
 
 class Board:
-    """Kanban board: owned sections indexed by casefolded title."""
+    """Kanban board: owned sections indexed by casefolded title.
+
+    Attributes:
+        next_id: Task id counter (T<n>) for new tasks; the parser initializes
+            it from the board's task ids, in-place construction defaults to 1.
+    """
 
     def __init__(self, sections: Iterable[Section] = ()) -> None:
         """Initialize a board.
@@ -87,18 +150,36 @@ class Board:
 
     @property
     def sections(self) -> Mapping[str, Section]:
-        """Sections by casefolded title (read-only; mutate via append)."""
+        """Sections by casefolded title.
+
+        Returns:
+            Read-only mapping of casefolded title to Section; mutate the
+            board via append.
+        """
         return self._sections
 
     def section(self, title: str) -> Section | None:
-        """Section by title (case-insensitive); None if absent."""
+        """Look up a section by title.
+
+        Args:
+            title: Section title (case-insensitive).
+
+        Returns:
+            The section with that title, or None if absent.
+        """
         return self._sections.get(title.casefold())
 
     def append(self, title: str) -> Section:
-        """Insert new section with given title.
+        """Insert a new section with the given title.
+
+        Args:
+            title: Section title; stored casefolded.
+
+        Returns:
+            The newly created section.
 
         Raises:
-            ValueError: if section already exists
+            ValueError: If a section with that title already exists.
         """
         key = title.casefold()
         if key in self._sections:

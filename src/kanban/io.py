@@ -1,9 +1,11 @@
 """Markdown IO for boards.
 
-Board file: `<epic dir>/kanban.md`. Format:
-- A line starting with `##` starts a section; the section name is the rest of
-  the line, stripped.
-- Below a section header, bullet lines `- ID: goal` are tasks.
+Board file: `<epic dir>/kanban.md`. Expected format:
+
+    # Epic title          <- optional preamble, passed through verbatim
+    ## TODO               <- a `##` line starts a section (name = rest of line)
+    - T1: write parser    <- a task bullet: `- <id>: <goal>`
+    - T2: wire server
 
 Loading parses only sections owned by the MCP (per the Config); everything
 else (preamble, non-owned sections) is ignored. A duplicate owned header is a
@@ -26,7 +28,18 @@ TASK_ID_RE = re.compile(r"^[Tt](\d+)$")
 
 
 def load_board(path: pathlib.Path, config: models.Config) -> models.Board:
-    """Load a board file into a Board (owned sections only)."""
+    """Load a board file into a Board (owned sections only).
+
+    Args:
+        path: Path to the kanban.md file.
+        config: Owned sections; everything else in the file is ignored.
+
+    Returns:
+        The board initialized with the parsed state; an empty board if the
+        file does not exist.
+    """
+    if not path.exists():
+        return models.Board()
     with path.open() as file:
         return _parse_markdown(file.readlines(), config)
 
@@ -38,8 +51,8 @@ def _parse_markdown(lines: Iterable[str], config: models.Config) -> models.Board
     id on the board (1 if there are no tasks).
 
     Args:
-        lines: Lines of the board file.
-        config: Owned sections; un-owned sections are skipped.
+        lines: Lines of text the board was persisted to.
+        config: Specifies which sections to parse.
 
     Returns:
         The parsed board.
@@ -65,14 +78,13 @@ def _parse_markdown(lines: Iterable[str], config: models.Config) -> models.Board
 
 
 def parse_task(line: str) -> models.Task | None:
-    """Parse a task bullet line.
+    """Parse a task bullet line (format: see module docstring).
 
     Args:
         line: A single line of a board file.
 
     Returns:
-        The parsed Task if the line matches the `- ID: goal` bullet format,
-        else None.
+        The parsed Task if `line` is a task bullet, else None.
     """
     if match := BULLET_RE.match(line):
         return models.Task(id=match.group("id").strip(), goal=match.group("goal").strip())
@@ -81,7 +93,14 @@ def parse_task(line: str) -> models.Task | None:
 
 
 def render_board(board: models.Board) -> str:
-    """Render a Board to markdown: one `##` header per owned section + bullets."""
+    """Render a Board to markdown (format: see module docstring).
+
+    Args:
+        board: The board to render.
+
+    Returns:
+        The board rendered as markdown text.
+    """
     out: list[str] = []
     for section in board.sections.values():
         out.append(f"## {section.title}\n")
@@ -90,10 +109,19 @@ def render_board(board: models.Board) -> str:
 
 
 def _merged_lines(lines: Iterable[str], board: models.Board) -> Iterable[str]:
-    """Stream file lines preserving their order: un-managed content passes
-    through verbatim; a managed (owned) section is consumed without streaming
-    and written out from the board once it completes. Board sections not
-    present in the file are appended at the end."""
+    """Stream merged file lines, preserving their order.
+
+    Un-managed content passes through verbatim; a managed (owned) section is
+    consumed without streaming and written out from the board once it
+    completes. Board sections not present in the file are appended at the end.
+
+    Args:
+        lines: Current board lines.
+        board: Board state overlaid onto the owned sections.
+
+    Yields:
+        The merged file lines, in order.
+    """
     seen: set[str] = set()
     managed_key: str | None = None
 
@@ -128,11 +156,21 @@ def _merged_lines(lines: Iterable[str], board: models.Board) -> Iterable[str]:
 
 
 def write_board(path: pathlib.Path, board: models.Board) -> None:
-    """Write a board file: re-read it immediately before writing and stream the
-    merge (owned sections overlaid from the board, un-managed content verbatim)
-    into a tmp file, then atomic os.replace. No locking (ADR D9)."""
+    """Write a board file atomically.
+
+    Re-reads the file immediately before writing and streams the merge (owned
+    sections overlaid from the board, un-managed content verbatim) into a tmp
+    file, then atomic os.replace. No locking (ADR D9). Creates the file (and
+    parent directories) if it does not exist yet.
+
+    Args:
+        path: Path to the kanban.md file.
+        board: Board state to write.
+    """
     tmp = path.with_name(path.name + ".tmp")
-    with path.open() as src, tmp.open("w") as dst:
-        for line in _merged_lines(src, board):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    lines = path.read_text(encoding="utf-8").splitlines(keepends=True) if path.exists() else []
+    with tmp.open("w", encoding="utf-8") as dst:
+        for line in _merged_lines(lines, board):
             dst.write(line)
     os.replace(tmp, path)
