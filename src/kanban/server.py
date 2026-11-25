@@ -1,4 +1,4 @@
-"""FastMCP server: thin tool wrappers over ops, stdio transport by default."""
+"""FastMCP server: thin tool wrappers over kanban logic + io, stdio transport by default."""
 
 from __future__ import annotations
 from . import io, kanban, models
@@ -65,7 +65,10 @@ def move_task(board_path: str, id: str, target: str) -> None:
     Raises:
         ValueError: If task cannot be moved to targeted section.
     """
-    pass
+    path = pathlib.Path(board_path)
+    board = io.load_board(path, config)
+    kanban.move_task(config, board, id, target)
+    io.write_board(path, board)
 
 def main() -> None:
     """Run the MCP server (stdio)."""
