@@ -35,3 +35,35 @@ def move_task(config: models.Config, board: models.Board, id: str, target: str) 
     if destination is None:
         destination = board.append(target_key)
     destination.add(task)
+
+
+def insert_task(config: models.Config, board: models.Board, goal: str) -> str:
+    """Insert a new task with `goal` into the TODO section.
+
+    The id is taken from the board's counter (`board.next_id`, initialized by
+    the parser) and the counter is incremented. Duplicates are not checked:
+    an identical goal already on the board is inserted again under a fresh id.
+
+    Args:
+        config: Owned sections and permitted moves; must own 'todo'.
+        board: Board to modify in place.
+        goal: One-line goal of the task (its acceptance criterion).
+
+    Returns:
+        The id assigned to the new task, e.g. 'T7'.
+
+    Raises:
+        ValueError: If the config does not own a 'todo' section.
+    """
+    todo_key = config.canonize("todo")
+    if todo_key is None:
+        raise ValueError("config does not own a 'todo' section")
+    
+    section = board.section(todo_key)
+    if section is None:
+        section = board.append(todo_key)
+    
+    task = models.Task(id=f"T{board.next_id}", goal=goal)
+    board.next_id += 1
+    section.add(task)
+    return task.id

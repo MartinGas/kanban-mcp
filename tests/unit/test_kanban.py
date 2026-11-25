@@ -72,3 +72,33 @@ def test_move_task_unknown_id_raises():
 
     with pytest.raises(ValueError):
         kanban.move_task(CONFIG, board, "T99", "refined")
+
+
+def test_insert_task_happy_path():
+    board = models.Board(sections=[models.Section("todo")])
+
+    new_id = kanban.insert_task(CONFIG, board, "write parser")
+
+    assert new_id == "T1"
+    assert grouping(board) == {"todo": {"T1"}}
+    assert board.section("todo").task("T1").goal == "write parser"
+
+
+def test_insert_task_creates_missing_todo_section():
+    board = models.Board()
+
+    new_id = kanban.insert_task(CONFIG, board, "write parser")
+
+    assert new_id == "T1"
+    assert grouping(board) == {"todo": {"T1"}}
+
+
+def test_insert_task_assigns_fresh_id_when_goal_duplicated():
+    board = models.Board(sections=[models.Section("todo")])
+
+    first = kanban.insert_task(CONFIG, board, "write parser")
+    second = kanban.insert_task(CONFIG, board, "write parser")
+
+    assert (first, second) == ("T1", "T2")  # duplicates not handled: inserted again under a new id
+    assert grouping(board) == {"todo": {"T1", "T2"}}
+    assert board.next_id == 3
