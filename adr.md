@@ -7,9 +7,7 @@ Pointers, not a spec — details live in `SKILL.md` and the code.
 
 ## State of affairs
 
-- MCP server (stdio) for per-epic kanban boards on disk; `SKILL.md` is the semantics spec.
-- Coming up next, in order: tests, `capture` (Next counter + task-file template), the
-  remaining workflow verbs, then caching / alternative backends behind the io boundary.
+- MCP server (stdio) for per-epic kanban boards on disk; `SKILL.md` is a guide when uncertain.
 
 ## Decisions
 
@@ -18,9 +16,11 @@ Ergonomic SDK with stdio built in; portable interpreter floor, standard tooling.
 
 ### D2 — Persistence: Markdown files, one board per epic
 The caller specifies where the board lives (`board` arg = epic dir or `.md` path);
-the board file is `kanban.md` inside it. Boards stay human-readable and diffable.
-Name-based resolution (`.cache/<name>/`) dropped for now — simpler for the caller to
-pass the location.
+the board file is `kanban.md` inside it, unless the caller provides a file. For explicitly passed files we 
+need to introduce some safeguards:
+- only allow .md files
+- if the file exists, there needs to be at least a TODO section
+Boards stay human-readable and diffable.
 
 ### D3 — API: minimal and ID-centric
 `list_tasks` and `move_task`; IDs (`T7`) are the currency, passed back and forth.
