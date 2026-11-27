@@ -50,10 +50,11 @@ A planner agent writes the spec and a separate implementer agent consumes it to 
 - uv: env, deps, run (`uv run kanban`, `uv run pytest`)
 - fastmcp: MCP SDK; filelock: board file lock
 - pytest: tests
+- ty: type checker, ruff: linter (config in pyproject.toml)
 
 ## Tooling
 - We're using a Kanban to manage our own development too. Since this is a small project, we're using one board for everything at `.cache/kanban.md`. Use the Kanban MCP to manage it.
-- Validation: run only `./scripts/validate.sh` to match the bash whitelist (output trimmed)
+- Validation: run only `./scripts/validate.sh` to match the bash whitelist. Runs `ty`, `ruff`, and unit tests until first failure.
 
 ## Conventions
 - Google-style docstrings

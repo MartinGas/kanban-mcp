@@ -61,11 +61,11 @@ def insert_task(config: models.Config, board: models.Board, goal: str) -> str:
     todo_key = config.canonize("todo")
     if todo_key is None:
         raise ValueError("config does not own a 'todo' section")
-    
+
     section = board.section(todo_key)
     if section is None:
         section = board.append(todo_key)
-    
+
     task = models.Task(id=f"T{board.next_id}", goal=goal)
     board.next_id += 1
     section.add(task)

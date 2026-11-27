@@ -21,7 +21,7 @@ from __future__ import annotations
 import os
 import pathlib
 import re
-from typing import Iterable
+from collections.abc import Iterable
 
 from . import models
 
@@ -122,7 +122,7 @@ def parse_task(line: str) -> models.Task | None:
     """
     if match := BULLET_RE.match(line):
         return models.Task(id=match.group("id").strip(), goal=match.group("goal").strip())
-    
+
     return None
 
 
@@ -170,15 +170,15 @@ def _merged_lines(lines: Iterable[str], board: models.Board) -> Iterable[str]:
                 yield from render(managed_key)
                 seen.add(managed_key)
                 managed_key = None
-            
+
             key = match.group("title").strip()
             if (section := board.section(key)) is not None:
                 managed_key = section.title  # casefolded key, as stored on the board
                 continue
-            
+
         if managed_key is None:
             yield line if line.endswith("\n") else line + "\n"
-        
+
     # flush remaining bit
     if managed_key is not None:
         yield from render(managed_key)

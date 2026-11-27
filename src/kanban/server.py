@@ -1,11 +1,12 @@
 """FastMCP server: thin tool wrappers over kanban logic + io, stdio transport by default."""
 
 from __future__ import annotations
-from . import io, kanban, models
+
 import pathlib
 
 from fastmcp import FastMCP
 
+from . import io, kanban, models
 
 # Canonical section order. `Info` holds epic-wide context, not tasks.
 SECTION_NAMES = frozenset([
@@ -42,7 +43,7 @@ def list_tasks(board_path: str, sections: list[str] | None = None) -> dict[str, 
         Tasks grouped by lowercased section. Section requested that don't exist are dropped.
     """
     board = io.load_board(pathlib.Path(board_path), config)
-    
+
     if sections is None:
         wanted = config.sections
     else:
@@ -62,7 +63,7 @@ def insert_task(board_path: str, goal: str) -> str:
 
     Args:
         board_path: Path to the epic directory or to the kanban.md file itself.
-        goal: Describes the goal of the task. 
+        goal: Describes the goal of the task.
 
     Returns:
         Task ID for the newly inserted task.

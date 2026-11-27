@@ -67,7 +67,7 @@ def test_merge_preserves_unmanaged_content_and_overlays_owned():
         "# Epic\n",
         "\n",
         "## TODO\n", "- T1: old\n",
-        "## Info\n", "some prose\n", "- note: not owned\n", 
+        "## Info\n", "some prose\n", "- note: not owned\n",
         "\n",
     ]
     board = models.Board(sections=[

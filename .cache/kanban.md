@@ -7,8 +7,9 @@
 - T4: add preconditions to allow move of items on Kanban that require changes to spec file
 - T5: add dependencies to kanban to show "free" tasks before dependent tasks
 - T6: implement task splitting
-- T7: introduce linter to avoid code smells
 - T9: revisit read-modify-write locking on kanban.md (adr D9): add filelock guard in io.py or drop the unused filelock dependency
 ## refined
 ## in progress
+## done
 - T8: introduce ty to improve typing
+- T7: introduce linter to avoid code smells
