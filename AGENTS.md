@@ -2,9 +2,8 @@
 
 ## Overview
 - MCP server (fastmcp, stdio) managing per-epic kanban boards stored as Markdown
-- `SKILL.md` is the format/mechanics spec — read it before changing board logic
+- `SKILL.md` is the initial format/mechanics spec — check back with it but consider that we've made newer decisions since then. Consider as guide if uncertain.
 - `adr.md` holds the architecture decision record — check it before proposing design changes
-- `src/kanban/kanban.py` is the old prototype draft, kept for reference only; do not edit or build on it
 - Minimal tool surface first (`list_tasks`, `move_task`); workflows (capture, refine, start, ...) come later
 
 ## Philosophy
@@ -19,14 +18,13 @@
 - Avoid dependencies. Small core set. Libs earn their place.
 
 ## Structure
-- `src/kanban/models.py`: dataclasses (Board, Section, Task), canonical section order, BoardError
-- `src/kanban/md.py`: kanban.md parse/render + structural helpers (round-trip safe)
-- `src/kanban/storage.py`: board path resolution, file lock, atomic writes
-- `src/kanban/ops.py`: operations behind the MCP tools
+- `src/kanban/models.py`: data models, stupid, no behavior beyond look ups
 - `src/kanban/server.py`: FastMCP wiring (thin), entry point `main()`
+- `src/kanban/io.py`: IO and parsing logic
+- `src/kanban/kanban.py`: pure Kanban board mechanics
 - `tests/`: pytest, one test module per source module
-- `SKILL.md`: board format + workflow spec (source of truth for semantics)
-- `adr.md`: architecture decision record (D1–D10, blind spots, deferred items)
+- `SKILL.md`: board format + workflow spec — guide when uncertain, not source of truth
+- `adr.md`: architecture decision record
 
 ## Agent Behavior
 - Communicate concisely and directly
@@ -37,10 +35,25 @@
 - Push back on poor design choices we'll regret later, state what we'd regret to start discussion
 - Be pragmatic: prioritize progress, accept temporary solutions
 
-## Tooling
+## Coding workflow
+A linear workflow typically looks like this:
+1. Pick a work item from Kanban board together with dev
+2. Refine the work item. Wait for approval of the spec with dev.
+3. Set up tests that check the spec. Can be skipped if behavior is checked already.
+4. Implement the spec'd change. Wait for sign-off by dev.
+5. Mark work item done. 
+
+Often we don't work linearly, but work concurrently on specs and implementation. 
+A planner agent writes the spec and a separate implementer agent consumes it to produce tests and code.
+
+## Tech stack
 - uv: env, deps, run (`uv run kanban`, `uv run pytest`)
 - fastmcp: MCP SDK; filelock: board file lock
 - pytest: tests
+
+## Tooling
+- We're using a Kanban to manage our own development too. Since this is a small project, we're using one board for everything at `.cache/kanban.md`. Use the Kanban MCP to manage it.
+- Validation: run only `./scripts/validate.sh` to match the bash whitelist (output trimmed)
 
 ## Conventions
 - Google-style docstrings
