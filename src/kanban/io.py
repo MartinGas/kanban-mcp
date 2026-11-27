@@ -9,8 +9,11 @@ Board file: `<epic dir>/kanban.md`. Expected format:
 
 Loading parses only sections owned by the MCP (per the Config); everything
 else (preamble, non-owned sections) is ignored. A duplicate owned header is a
-load error. Writing re-reads the file immediately before writing and merges:
-owned sections are rendered from the Board, un-managed content verbatim.
+load error. A board location is an epic directory or a `.md` file
+(resolve_board_path); an existing board file without a TODO section is
+rejected as not a board. Writing re-reads the file immediately before writing
+and merges: owned sections are rendered from the Board, un-managed content
+verbatim.
 """
 
 from __future__ import annotations
@@ -26,22 +29,53 @@ SECTION_RE = re.compile(r"^##(?P<title>.*)$")
 BULLET_RE = re.compile(r"^-\s*(?P<id>[^:\s]+):(?P<goal>.*)$")
 TASK_ID_RE = re.compile(r"^[Tt](\d+)$")
 
+BOARD_FILENAME = "kanban.md"
+
+
+def resolve_board_path(path: pathlib.Path) -> pathlib.Path:
+    """Resolve a board location to its kanban.md file (ADR D2).
+
+    Args:
+        path: Epic directory or a direct path to a `.md` board file.
+
+    Returns:
+        `<dir>/kanban.md` for directories, else `path` unchanged.
+
+    Raises:
+        ValueError: If `path` is neither an existing directory nor a `.md`
+            file — arbitrary files are never treated as boards.
+    """
+    if path.is_dir():
+        return path / BOARD_FILENAME
+    if path.suffix == ".md":
+        return path
+    raise ValueError(f"board path must be an epic directory or a .md file: {path}")
+
 
 def load_board(path: pathlib.Path, config: models.Config) -> models.Board:
     """Load a board file into a Board (owned sections only).
 
     Args:
-        path: Path to the kanban.md file.
+        path: Epic directory or path to the kanban.md file.
         config: Owned sections; everything else in the file is ignored.
 
     Returns:
         The board initialized with the parsed state; an empty board if the
         file does not exist.
+
+    Raises:
+        ValueError: If the path resolves to neither a directory nor a `.md`
+            file, or the existing file has no TODO section (not a board).
     """
+    path = resolve_board_path(path)
     if not path.exists():
         return models.Board()
     with path.open() as file:
-        return _parse_markdown(file.readlines(), config)
+        board = _parse_markdown(file.readlines(), config)
+    todo_key = config.canonize("todo")
+    if todo_key is not None and board.section(todo_key) is None:
+        raise ValueError(f"not a kanban board (no TODO section): {path}")
+    return board
 
 
 def _parse_markdown(lines: Iterable[str], config: models.Config) -> models.Board:
@@ -164,9 +198,10 @@ def write_board(path: pathlib.Path, board: models.Board) -> None:
     parent directories) if it does not exist yet.
 
     Args:
-        path: Path to the kanban.md file.
+        path: Epic directory or path to the kanban.md file.
         board: Board state to write.
     """
+    path = resolve_board_path(path)
     tmp = path.with_name(path.name + ".tmp")
     path.parent.mkdir(parents=True, exist_ok=True)
     lines = path.read_text(encoding="utf-8").splitlines(keepends=True) if path.exists() else []

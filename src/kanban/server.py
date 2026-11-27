@@ -35,7 +35,7 @@ def list_tasks(board_path: str, sections: list[str] | None = None) -> dict[str, 
     """List tasks on a kanban board.
 
     Args:
-        board_path: Path to epic directory.
+        board_path: Path to the epic directory or to the kanban.md file itself.
         sections: List of sections to include. If none are provided, returns tasks for all sections.
 
     Returns:
@@ -61,7 +61,7 @@ def insert_task(board_path: str, goal: str) -> str:
     Good goals are easy to verify and offer a clear path how to achieve them.
 
     Args:
-        board_path: Path to epic directory.
+        board_path: Path to the epic directory or to the kanban.md file itself.
         goal: Describes the goal of the task. 
 
     Returns:
@@ -78,7 +78,7 @@ def move_task(board_path: str, id: str, target: str) -> None:
     """Move a task verbatim to another section.
 
     Args:
-        board_path: Path to epic directory.
+        board_path: Path to the epic directory or to the kanban.md file itself.
         id: Task identifier, e.g. 'T7'.
         target: Target section to move ID to.
 

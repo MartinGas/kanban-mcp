@@ -44,7 +44,7 @@ def query_ids(path: pathlib.Path) -> dict[str, list[str]]:
     return asyncio.run(run())
 
 
-def test_query_identifiers_of_preexisting_board(tmp_path):
+def test_query_identifiers_of_preexisting_board(tmp_path: pathlib.Path):
     # GIVEN a pre-existing board
     path = make_board(tmp_path)
 
@@ -55,7 +55,7 @@ def test_query_identifiers_of_preexisting_board(tmp_path):
     assert listing == {"todo": ["T1", "T2"], "in progress": ["T3"], "done": ["T0"]}
 
 
-def test_insert_into_missing_board_then_query(tmp_path):
+def test_insert_into_missing_board_then_query(tmp_path: pathlib.Path):
     # GIVEN no pre-existing board
     path = tmp_path / "kanban.md"
     assert not path.exists()
@@ -76,7 +76,7 @@ def test_insert_into_missing_board_then_query(tmp_path):
     assert path.read_text() == "## todo\n- T1: write parser\n- T2: wire server\n"
 
 
-def test_move_task_through_workflow_until_done(tmp_path):
+def test_move_task_through_workflow_until_done(tmp_path: pathlib.Path):
     # GIVEN a pre-existing board with T1 in TODO
     path = make_board(tmp_path)
 
@@ -118,7 +118,7 @@ def test_move_task_through_workflow_until_done(tmp_path):
     )
 
 
-def test_move_unknown_task_errors_helpfully(tmp_path):
+def test_move_unknown_task_errors_helpfully(tmp_path: pathlib.Path):
     # GIVEN a pre-existing board
     path = make_board(tmp_path)
 
@@ -136,7 +136,7 @@ def test_move_unknown_task_errors_helpfully(tmp_path):
     assert path.read_text() == BOARD_MD  # board file untouched on error
 
 
-def test_move_task_to_disallowed_section_errors_helpfully(tmp_path):
+def test_move_task_to_disallowed_section_errors_helpfully(tmp_path: pathlib.Path):
     # GIVEN a pre-existing board with T1 in TODO
     path = make_board(tmp_path)
 
@@ -155,3 +155,20 @@ def test_move_task_to_disallowed_section_errors_helpfully(tmp_path):
     ):
         asyncio.run(run())
     assert path.read_text() == BOARD_MD  # board file untouched on error
+
+def test_insert_with_epic_directory_creates_kanban_md_inside_it(tmp_path: pathlib.Path):
+    # GIVEN an empty epic directory (no board file yet)
+
+    # WHEN I insert a task passing the directory
+    async def run():
+        async with Client(server.mcp) as client:
+            new_id = await client.call_tool("insert_task", {"board_path": str(tmp_path), "goal": "write parser"})
+            listing = (await client.call_tool("list_tasks", {"board_path": str(tmp_path)})).data
+            return new_id.data, listing
+
+    new_id, listing = asyncio.run(run())
+
+    # THEN the board file is created inside the directory and holds the task
+    assert new_id == "T1"
+    assert listing == {"todo": ["T1"]}
+    assert (tmp_path / "kanban.md").read_text() == "## todo\n- T1: write parser\n"
