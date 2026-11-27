@@ -8,5 +8,7 @@
 - T5: add dependencies to kanban to show "free" tasks before dependent tasks
 - T6: implement task splitting
 - T7: introduce linter to avoid code smells
-- T8: introduce ty to improve typing
 - T9: revisit read-modify-write locking on kanban.md (adr D9): add filelock guard in io.py or drop the unused filelock dependency
+## refined
+## in progress
+- T8: introduce ty to improve typing

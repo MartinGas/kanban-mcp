@@ -84,7 +84,11 @@ def test_insert_task_happy_path():
 
     assert new_id == "T1"
     assert grouping(board) == {"todo": {"T1"}}
-    assert board.section("todo").task("T1").goal == "write parser"
+    todo = board.section("todo")
+    assert todo is not None
+    task = todo.task("T1")
+    assert task is not None
+    assert task.goal == "write parser"
 
 
 def test_insert_task_creates_missing_todo_section():
