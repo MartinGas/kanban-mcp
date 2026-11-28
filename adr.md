@@ -62,3 +62,9 @@ To split a task:
 To move a task:
 - Relocate the task bullet verbatim to the target section
 - Which moves are allowed stays configurable per board — kept flexible, generally not hard-coded (see D5)
+
+### D13 — Dependencies only order, never block
+A task may declare which tasks should be finished first. The sole effect is the sort order within sections, so free tasks surface first in todo. Dependencies never restrict moves and never raise errors. Cross-section IDs impose no constraint. Unknown IDs may be removed at will. Inserting a task that depends on an unknown ID is rejected as a likely typo.
+
+### D14 — Invariant: sections are always sorted by dependency
+Tasks within a section are ordered by dependency, and every manipulation respects that order — insert, move, split, and read all leave sections sorted. Reading re-sorts silently — a wrong order on disk is corrected, not reported — and the next write persists it.
