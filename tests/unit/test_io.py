@@ -7,8 +7,8 @@ import pytest
 from kanban import io, models
 
 CONFIG = models.Config(
-    sections=frozenset({"todo", "in progress", "done"}),
-    permitted_moves={},
+    sections=frozenset({"todo", "in progress", "done", "rejected"}),
+    permitted_moves={"todo": frozenset({"in progress", "rejected"})},
 )
 
 

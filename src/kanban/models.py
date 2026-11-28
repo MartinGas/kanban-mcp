@@ -8,7 +8,7 @@ from dataclasses import dataclass
 
 @dataclass
 class Config:
-    """What the MCP owns: its sections and the permitted moves between them.
+    """What the MCP owns: its sections, the permitted moves, and the fixed-role sections.
 
     All names are stored casefolded, so matching is case-insensitive by
     construction and the sets can be used directly for computation.
@@ -17,10 +17,16 @@ class Config:
         sections: Owned section names (stored casefolded).
         permitted_moves: Casefolded source section mapped to the casefolded
             target sections a task may move to.
+        todo_section: Entry-point section (casefolded); new tasks spawn here.
+            Must be owned and must allow moving out.
+        rejected_section: Terminal sink section (casefolded); retired tasks
+            park here. Must be owned and must not allow moving out.
     """
 
     sections: frozenset[str]
     permitted_moves: dict[str, frozenset[str]]
+    todo_section: str = "todo"
+    rejected_section: str = "rejected"
 
     def __post_init__(self) -> None:
         self.sections = frozenset(s.casefold() for s in self.sections)
@@ -28,6 +34,16 @@ class Config:
             source.casefold(): frozenset(t.casefold() for t in targets)
             for source, targets in self.permitted_moves.items()
         }
+        self.todo_section = self.todo_section.casefold()
+        self.rejected_section = self.rejected_section.casefold()
+        for name in (self.todo_section, self.rejected_section):
+            if name not in self.sections:
+                raise ValueError(f"fixed section {name!r} must be one of the owned sections")
+
+        if not self.permitted_moves.get(self.todo_section):
+            raise ValueError(f"todo section {self.todo_section!r} must allow moving out of it")
+        if self.permitted_moves.get(self.rejected_section):
+            raise ValueError(f"rejected section {self.rejected_section!r} must not allow moving out of it")
 
     def canonize(self, title: str) -> str | None:
         """Canonicalize a section title.
@@ -186,4 +202,19 @@ class Board:
             raise ValueError(f"Tried to insert duplicate section {title}. Sections must be unique.")
         section = Section(key)
         self._sections[key] = section
+        return section
+
+    def get_or_create(self, title: str) -> Section:
+        """Look up a section by title, creating it if absent.
+
+        Args:
+            title: Section title (case-insensitive).
+
+        Returns:
+            The existing section, or a newly created one.
+        """
+        key = title.casefold()
+        section = self._sections.get(key)
+        if section is None:
+            section = self.append(key)
         return section

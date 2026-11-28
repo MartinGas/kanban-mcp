@@ -35,3 +35,47 @@ def test_section_pop_task_removes_task():
     section.pop_task("T1")
 
     assert section.task("T1") is None
+
+
+def test_board_get_or_create_returns_existing_section():
+    board = models.Board()
+    board.append("todo")
+
+    assert board.get_or_create("TODO") is board.section("todo")
+
+
+def test_board_get_or_create_creates_missing_section():
+    board = models.Board()
+
+    section = board.get_or_create("Rejected")
+
+    assert section.title == "rejected"
+    assert board.section("rejected") is section
+
+
+def test_config_happy_path_casefolds_fixed_section_names():
+    config = models.Config(
+        sections=frozenset({"TODO", "Rejected", "done"}),
+        permitted_moves={"TODO": frozenset({"done"}), "Rejected": frozenset()},
+        todo_section="TODO",
+        rejected_section="REJECTED",
+    )
+
+    assert config.todo_section == "todo"
+    assert config.rejected_section == "rejected"
+
+
+def test_config_rejects_todo_without_outgoing_moves():
+    with pytest.raises(ValueError, match="todo"):
+        models.Config(
+            sections=frozenset({"todo", "rejected"}),
+            permitted_moves={"todo": frozenset(), "rejected": frozenset()},
+        )
+
+
+def test_config_rejects_rejected_with_outgoing_moves():
+    with pytest.raises(ValueError, match="rejected"):
+        models.Config(
+            sections=frozenset({"todo", "rejected"}),
+            permitted_moves={"todo": frozenset({"rejected"}), "rejected": frozenset({"todo"})},
+        )
