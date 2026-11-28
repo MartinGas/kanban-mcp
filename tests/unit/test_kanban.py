@@ -5,12 +5,13 @@ import pytest
 from kanban import kanban, models
 
 CONFIG = models.Config(
-    sections=frozenset({"todo", "refined", "in progress", "done"}),
+    sections=frozenset({"todo", "refined", "in progress", "done", "rejected"}),
     permitted_moves={
-        "todo": frozenset({"refined"}),
-        "refined": frozenset({"in progress", "done"}),
-        "in progress": frozenset({"done"}),
+        "todo": frozenset({"refined", "rejected"}),
+        "refined": frozenset({"in progress", "done", "rejected"}),
+        "in progress": frozenset({"done", "rejected"}),
         "done": frozenset(),
+        "rejected": frozenset(),
     },
 )
 
@@ -109,3 +110,75 @@ def test_insert_task_assigns_fresh_id_when_goal_duplicated():
     assert (first, second) == ("T1", "T2")  # duplicates not handled: inserted again under a new id
     assert grouping(board) == {"todo": {"T1", "T2"}}
     assert board.next_id == 3
+
+
+def test_split_task_rejects_parent_and_seeds_todo():
+    board = models.Board(sections=[models.Section("todo", [T1])])
+    board.next_id = 2
+
+    new_ids = kanban.split_task(CONFIG, board, "T1", ["write spec", "write code"])
+
+    assert new_ids == ["T2", "T3"]
+    assert grouping(board) == {"todo": {"T2", "T3"}, "rejected": {"T1"}}
+    rejected = board.section("rejected")
+    assert rejected is not None
+    parent = rejected.task("T1")
+    assert parent is not None
+    assert parent.goal == "write parser"  # parent moved verbatim
+    assert board.next_id == 4
+
+
+def test_split_task_seeds_todo_even_from_other_sections():
+    board = models.Board(sections=[models.Section("refined", [T1]), models.Section("todo")])
+    board.next_id = 2
+
+    new_ids = kanban.split_task(CONFIG, board, "T1", ["only part"])
+
+    assert new_ids == ["T2"]
+    assert grouping(board) == {"refined": set(), "todo": {"T2"}, "rejected": {"T1"}}
+
+def test_split_task_appends_children_after_existing_todo_tasks():
+    board = models.Board(sections=[models.Section("todo", [T1, models.Task(id="T2", goal="other")])])
+    board.next_id = 3
+
+    new_ids = kanban.split_task(CONFIG, board, "T1", ["a", "b", "c"])
+
+    assert new_ids == ["T3", "T4", "T5"]
+    assert grouping(board) == {"todo": {"T2", "T3", "T4", "T5"}, "rejected": {"T1"}}
+
+def test_split_task_creates_missing_sections():
+    board = models.Board(sections=[models.Section("todo", [T1])])
+    board.next_id = 2
+
+    kanban.split_task(CONFIG, board, "T1", ["a"])
+
+    assert set(board.sections) == {"todo", "rejected"}
+
+
+def test_split_task_unknown_id_raises_and_leaves_board_untouched():
+    board = models.Board(sections=[models.Section("todo", [T1])])
+    board.next_id = 2
+
+    with pytest.raises(ValueError, match="unknown task: 'T99'"):
+        kanban.split_task(CONFIG, board, "T99", ["a"])
+
+    assert grouping(board) == {"todo": {"T1"}}
+
+
+def test_split_task_empty_goals_raises_and_leaves_board_untouched():
+    board = models.Board(sections=[models.Section("todo", [T1])])
+
+    with pytest.raises(ValueError, match="non-empty"):
+        kanban.split_task(CONFIG, board, "T1", [])
+
+    assert grouping(board) == {"todo": {"T1"}}
+
+
+def test_split_task_from_done_raises_and_leaves_board_untouched():
+    board = models.Board(sections=[models.Section("done", [T1]), models.Section("todo")])
+
+    with pytest.raises(ValueError, match="cannot split task 'T1'"):
+        kanban.split_task(CONFIG, board, "T1", ["a"])
+
+    assert grouping(board) == {"done": {"T1"}, "todo": set()}
+    assert board.section("rejected") is None

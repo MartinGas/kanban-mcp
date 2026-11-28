@@ -34,10 +34,7 @@ def move_task(config: models.Config, board: models.Board, id: str, target: str) 
             "not permitted by kanban rules"
         )
     task = source.pop_task(id)
-    destination = board.section(target_key)
-    if destination is None:
-        destination = board.append(target_key)
-    destination.add(task)
+    board.get_or_create(target_key).add(task)
 
 
 def insert_task(config: models.Config, board: models.Board, goal: str) -> str:
@@ -48,25 +45,68 @@ def insert_task(config: models.Config, board: models.Board, goal: str) -> str:
     an identical goal already on the board is inserted again under a fresh id.
 
     Args:
-        config: Owned sections and permitted moves; must own 'todo'.
+        config: Owned sections, permitted moves, and fixed-role sections.
         board: Board to modify in place.
         goal: One-line goal of the task (its acceptance criterion).
 
     Returns:
         The id assigned to the new task, e.g. 'T7'.
-
-    Raises:
-        ValueError: If the config does not own a 'todo' section.
     """
-    todo_key = config.canonize("todo")
-    if todo_key is None:
-        raise ValueError("config does not own a 'todo' section")
-
-    section = board.section(todo_key)
-    if section is None:
-        section = board.append(todo_key)
+    section = board.get_or_create(config.todo_section)
 
     task = models.Task(id=f"T{board.next_id}", goal=goal)
     board.next_id += 1
     section.add(task)
     return task.id
+
+
+def split_task(config: models.Config, board: models.Board, id: str, goals: list[str]) -> list[str]:
+    """Split task ``id``: move parent verbatim to rejected, one fresh task per goal into todo.
+
+    IDs and section names match case-insensitively. The parent keeps its ID
+    and goal, retired in rejected; each goal becomes a fresh task with a new ID
+    appended to todo in the given order. Splitting is only allowed from sections where a move to
+    the rejected section is permitted (e.g. not done or rejected). Everything is validated before
+    the board is mutated, so a failed split leaves the board untouched.
+
+    Creates the todo or rejected section if missing.
+
+    Args:
+        config: Owned sections, permitted moves, and fixed-role sections.
+        board: Board to modify in place.
+        id: Task identifier.
+        goals: One-line goals of the new tasks, in order; must be non-empty.
+
+    Returns:
+        The IDs assigned to the new tasks, in order.
+
+    Raises:
+        ValueError: If `goals` is empty, the task is unknown, or the split is
+            not permitted from the task's section.
+    """
+    if len(goals) == 0:
+        raise ValueError(f"cannot split task {id!r} into zero tasks: goals must be non-empty")
+
+    source = next((s for s in board.sections.values() if s.task(id) is not None), None)
+    if source is None:
+        raise ValueError(f"unknown task: {id!r}")
+
+    if not config.can_move(source.title, config.rejected_section):
+        raise ValueError(
+            f"cannot split task {id!r} from section {source.title!r}: "
+            f"moving to {config.rejected_section!r} is not permitted by kanban rules"
+        )
+
+    rejected_section = board.get_or_create(config.rejected_section)
+    todo = board.get_or_create(config.todo_section)
+
+    parent = source.pop_task(id)
+    rejected_section.add(parent)
+
+    new_ids: list[str] = []
+    for goal in goals:
+        task = models.Task(id=f"T{board.next_id}", goal=goal)
+        board.next_id += 1
+        todo.add(task)
+        new_ids.append(task.id)
+    return new_ids

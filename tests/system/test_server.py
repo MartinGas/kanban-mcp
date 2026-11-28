@@ -156,6 +156,39 @@ def test_move_task_to_disallowed_section_errors_helpfully(tmp_path: pathlib.Path
         asyncio.run(run())
     assert path.read_text() == BOARD_MD  # board file untouched on error
 
+def test_add_move_split(tmp_path: pathlib.Path):
+    # GIVEN a pre-existing board (T1, T2 in TODO; T3 in progress; T0 done)
+    path = make_board(tmp_path)
+
+    # WHEN I add a task, walk it todo -> refined -> in progress, split it, then walk one child to in progress
+    async def run():
+        async with Client(server.mcp) as client:
+            added = await client.call_tool("insert_task", {"board_path": str(path), "goal": "big task"})
+            for target in ["refined", "in progress"]:
+                await client.call_tool("move_task", {"board_path": str(path), "id": added.data, "target": target})
+            split = await client.call_tool(
+                "split_task", {"board_path": str(path), "id": added.data, "goals": ["part a", "part b"]}
+            )
+            child = split.data[0]
+            for target in ["refined", "in progress"]:
+                await client.call_tool("move_task", {"board_path": str(path), "id": child, "target": target})
+            listing = (await client.call_tool("list_tasks", {"board_path": str(path)})).data
+            return added.data, split.data, listing
+
+    added_id, new_ids, listing = asyncio.run(run())
+
+    # THEN the added task got a fresh id, the split seeded todo and rejected the parent, and the listing reflects it
+    assert added_id == "T4"
+    assert new_ids == ["T5", "T6"]
+    assert listing == {
+        "todo": ["T1", "T2", "T6"],
+        "refined": [],
+        "in progress": ["T3", "T5"],
+        "done": ["T0"],
+        "rejected": ["T4"],
+    }
+
+
 def test_insert_with_epic_directory_creates_kanban_md_inside_it(tmp_path: pathlib.Path):
     # GIVEN an empty epic directory (no board file yet)
 

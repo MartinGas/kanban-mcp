@@ -91,6 +91,35 @@ def move_task(board_path: str, id: str, target: str) -> None:
     kanban.move_task(config, board, id, target)
     io.write_board(path, board)
 
+
+@mcp.tool
+def split_task(board_path: str, id: str, goals: list[str]) -> list[str]:
+    """Split a task into new tasks.
+
+    The task moves verbatim to the rejected section (its id is retired, never
+    reused) and one new task per goal is inserted into the todo section under
+    a fresh id, so the dev loop restarts on the parts. Only allowed from
+    sections where a move to rejected is permitted.
+
+    Args:
+        board_path: Path to the epic directory or to the kanban.md file itself.
+        id: Task identifier, e.g. 'T7'.
+        goals: One-line goals of the new tasks, in order; must be non-empty.
+
+    Returns:
+        The ids assigned to the new tasks, in order.
+
+    Raises:
+        ValueError: If the task is unknown, goals are empty, or the split is
+            not permitted from the task's section.
+    """
+    path = pathlib.Path(board_path)
+    board = io.load_board(path, config)
+    new_ids = kanban.split_task(config, board, id, goals)
+    io.write_board(path, board)
+    return new_ids
+
+
 def main() -> None:
     """Run the MCP server (stdio)."""
     mcp.run()
