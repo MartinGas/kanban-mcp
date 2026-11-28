@@ -23,28 +23,42 @@ need to introduce some safeguards:
 Boards stay human-readable and diffable.
 
 ### D3 — API: minimal and ID-centric
-`list_tasks` and `move_task`; IDs (`T7`) are the currency, passed back and forth.
+`list_tasks`, `insert_task`, `move_task`, `split_task`; IDs (`T7`) are the currency, passed back and forth. A tool is added only when a board mechanic needs one.
 
 ### D4 — Responsibilities
 - `server.py` = API + defaults
-- `board.py` = models + pure logic
+- `kanban.py` = pure board mechanics (insert/move/split)
 - `io.py` = isolates IO + markdown parsing + all file mechanics
 - `models.py` = abstract internal data model
 
-### D5 — Sections: data on the board, not constants in logic
-Extra sections are allowed even if the mechanics don't use them; they remain untouched.
-Sections are matched case-insensitively against the board's own sections. An unknown
-section on read is treated as empty; on modify (e.g. a move target) it is an error.
+### D5 — Support varying sections with varying move-mechanics.
+We do not hard-code sections. Section names can be adjusted freely.
+We only require few sections to support board mechanics:
+- Todo section: to spawn new tasks
+- Rejected section: to park tasks after splitting.
 
-### D6 — IO mechanics: filelock + atomic tmp-write
+### D6 — Managed vs un-managed sections
+Managed sections are edited at will by the MCP; un-managed sections are never modified by it. Only managed sections are parsed into the model — un-managed content never enters the model and round-trips verbatim, so the board is valid by construction and the logic never validates sections.
+
+### D7 — IO mechanics: filelock + atomic tmp-write
 Safe read-modify-write on local files; locking sits behind the io boundary because we
 may want to add/change backends.
 
-### D7 — Board + task-file writes are two atomic writes, not one transaction
+### D8 — Board + task-file writes are two atomic writes, not one transaction
 Accepted for now.
 
-### D8 — MCP has full control over owned sections
-The board model is valid by construction: io parses only owned sections (config passed in), so the logic never validates sections — unknown content never enters the model and round-trips as raw text.
-
-### D9 — Race conditions are not handled for now (no locking around read-modify-write; supersedes the filelock part of D6)
+### D9 — Race conditions are not handled for now (no locking around read-modify-write; supersedes the filelock part of D7)
 Single-user local files for now; revisit if concurrent access appears.
+
+### D10 — No sub-tasks
+If a task is too big it must be split into smaller tasks. To group tasks, create a new board (see D2).
+
+### D11 — Op: Split
+To split a task:
+- Divide it into smaller tasks and move them into TODO
+- Reject the split task
+
+### D12 — Op: Move
+To move a task:
+- Relocate the task bullet verbatim to the target section
+- Which moves are allowed stays configurable per board — kept flexible, generally not hard-coded (see D5)
