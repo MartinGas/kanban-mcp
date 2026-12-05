@@ -4,16 +4,10 @@ Board file: `<epic dir>/kanban.md`. Expected format:
 
     # Epic title          <- optional preamble, passed through verbatim
     ## TODO               <- a `##` line starts a section (name = rest of line)
-    - T1: write parser    <- a task bullet: `- <id>: <goal>`
-    - T2: wire server
-
-Loading parses only sections owned by the MCP (per the Config); everything
-else (preamble, non-owned sections) is ignored. A duplicate owned header is a
-load error. A board location is an epic directory or a `.md` file
-(resolve_board_path); an existing board file without a TODO section is
-rejected as not a board. Writing re-reads the file immediately before writing
-and merges: owned sections are rendered from the Board, un-managed content
-verbatim.
+    - T1: write parser    <- a task bullet: `- <id>: <goal>` (id: alphanumeric; ids are
+                             case-insensitive and unique per board; MCP-generated ids are `T<n>`)
+    - T2: wire server ?T1 <- optional trailing `?id1,id2` marker: finish those first.
+                             A goal must not end in `?<word>`: it is always parsed as a marker
 """
 
 from __future__ import annotations
@@ -26,8 +20,13 @@ from collections.abc import Iterable
 from . import models
 
 SECTION_RE = re.compile(r"^##(?P<title>.*)$")
-BULLET_RE = re.compile(r"^-\s*(?P<id>[^:\s]+):(?P<goal>.*)$")
-TASK_ID_RE = re.compile(r"^[Tt](\d+)$")
+TASK_ID_PATTERN = r"[A-Za-z0-9]+"
+AUTO_ID_RE = re.compile(r"^[Tt](\d+)$")  # format of MCP-generated ids; feeds the next_id counter
+DEPS_PATTERN = rf"{TASK_ID_PATTERN}(?:\s*,\s*{TASK_ID_PATTERN})*"
+TASK_RE = re.compile(
+    rf"^-\s*(?P<id>{TASK_ID_PATTERN}):(?P<goal>.*?)"
+    rf"(?:\s*\?(?P<deps>{DEPS_PATTERN}))?\s*$"
+)
 
 BOARD_FILENAME = "kanban.md"
 
@@ -75,14 +74,19 @@ def load_board(path: pathlib.Path, config: models.Config) -> models.Board:
     todo_key = config.canonize("todo")
     if todo_key is not None and board.section(todo_key) is None:
         raise ValueError(f"not a kanban board (no TODO section): {path}")
+
+    # remove unknown ids
+    known_ids = {t.id.casefold() for s in board.sections.values() for t in s.tasks.values()}
+    for section in board.sections.values():
+        for task in section.tasks.values():
+            task.after = [d for d in task.after if d.casefold() in known_ids]
+
+    board.sort_by_after()
     return board
 
 
 def _parse_markdown(lines: Iterable[str], config: models.Config) -> models.Board:
     """Parse markdown lines into a Board of owned sections.
-
-    The task counter (`board.next_id`) is set to one past the highest task
-    id on the board (1 if there are no tasks).
 
     Args:
         lines: Lines of text the board was persisted to.
@@ -93,7 +97,6 @@ def _parse_markdown(lines: Iterable[str], config: models.Config) -> models.Board
     """
     board = models.Board()
     current: models.Section | None = None
-    max_id = 0
 
     for line in lines:
         if match := SECTION_RE.match(line):
@@ -102,17 +105,31 @@ def _parse_markdown(lines: Iterable[str], config: models.Config) -> models.Board
                 current = board.append(title)
             else:
                 current = None
-        elif current is not None and (task := parse_task(line)):
+        elif current is not None and (task := _parse_task(line)):
             current.add(task)
-            if id_num := TASK_ID_RE.match(task.id):
-                max_id = max(max_id, int(id_num.group(1)))
 
-    board.next_id = max_id + 1
+    board.next_id = _determine_next_id(board)
+
     return board
 
 
-def parse_task(line: str) -> models.Task | None:
-    """Parse a task bullet line (format: see module docstring).
+def _determine_next_id(board: models.Board) -> int:
+    """Determine task ID number that's 1 greater then the greatest conformant task ID on the board.
+
+    Conformant task ID matches regex format in `AUTO_ID_RE`.
+
+    Args:
+        board: Provides task identifiers.
+    """
+    task_ids = [t.id for s in board.sections.values() for t in s.tasks.values()]
+    matching_task_numbers = [int(match.group(1)) for id in task_ids if (match := AUTO_ID_RE.match(id)) is not None]
+    return max(matching_task_numbers, default=0) + 1
+
+
+def _parse_task(line: str) -> models.Task | None:
+    """Parse a task bullet line.
+
+    See module docstring for details on format.
 
     Args:
         line: A single line of a board file.
@@ -120,26 +137,27 @@ def parse_task(line: str) -> models.Task | None:
     Returns:
         The parsed Task if `line` is a task bullet, else None.
     """
-    if match := BULLET_RE.match(line):
-        return models.Task(id=match.group("id").strip(), goal=match.group("goal").strip())
+    if match := TASK_RE.match(line):
+        deps = match.group("deps")
+        after = [d.strip() for d in deps.split(",")] if deps is not None else []
+        return models.Task(id=match.group("id"), goal=match.group("goal").strip(), after=after)
 
     return None
 
 
-def render_board(board: models.Board) -> str:
-    """Render a Board to markdown (format: see module docstring).
+def _render_task(task: models.Task) -> str:
+    """Render a task bullet line (format: see module docstring).
 
     Args:
-        board: The board to render.
+        task: The task to render.
 
     Returns:
-        The board rendered as markdown text.
+        The bullet line, with the `?T1,T2` marker if the task has dependencies.
     """
-    out: list[str] = []
-    for section in board.sections.values():
-        out.append(f"## {section.title}\n")
-        out.extend(f"- {task.id}: {task.goal}\n" for task in section.tasks.values())
-    return "".join(out)
+    line = f"- {task.id}: {task.goal}"
+    if task.after:
+        line += f" ?{','.join(task.after)}"
+    return line + "\n"
 
 
 def _merged_lines(lines: Iterable[str], board: models.Board) -> Iterable[str]:
@@ -162,11 +180,11 @@ def _merged_lines(lines: Iterable[str], board: models.Board) -> Iterable[str]:
     def render(key: str) -> Iterable[str]:
         section = board.sections[key]
         yield f"## {section.title}\n"
-        yield from (f"- {t.id}: {t.goal}\n" for t in section.tasks.values())
+        yield from (_render_task(t) for t in section.tasks.values())
 
     for line in lines:
         if match := SECTION_RE.match(line):
-            if managed_key is not None:  # managed section completed: write it out
+            if managed_key is not None:  # managed section completed: write
                 yield from render(managed_key)
                 seen.add(managed_key)
                 managed_key = None
