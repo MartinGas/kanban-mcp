@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
+
 from . import models
 
 
@@ -35,28 +37,41 @@ def move_task(config: models.Config, board: models.Board, id: str, target: str) 
         )
     task = source.pop_task(id)
     board.get_or_create(target_key).add(task)
+    board.sort_by_after()
 
 
-def insert_task(config: models.Config, board: models.Board, goal: str) -> str:
+def insert_task(config: models.Config, board: models.Board, goal: str, is_after: list[str]) -> str:
     """Insert a new task with `goal` into the TODO section.
 
-    The id is taken from the board's counter (`board.next_id`, initialized by
-    the parser) and the counter is incremented. Duplicates are not checked:
+    The id is taken from the board's counter (`board.next_id`, initialized at
+    load) and the counter is incremented. Duplicates are not checked:
     an identical goal already on the board is inserted again under a fresh id.
+    The new task is placed at its dependency-correct position immediately, so
+    the section stays sorted.
 
     Args:
         config: Owned sections, permitted moves, and fixed-role sections.
         board: Board to modify in place.
         goal: One-line goal of the task (its acceptance criterion).
+        is_after: Ids of tasks that should be finished first; each must
+            already be on the board.
 
     Returns:
         The id assigned to the new task, e.g. 'T7'.
+
+    Raises:
+        ValueError: If no task with a dependency id exists on the board.
     """
+    after = list(is_after)
+    for dep in after:
+        if not any(s.task(dep) is not None for s in board.sections.values()):
+            raise ValueError(f"unknown dependency id: {dep!r} (no such task on the board)")
     section = board.get_or_create(config.todo_section)
 
-    task = models.Task(id=f"T{board.next_id}", goal=goal)
+    task = models.Task(id=f"T{board.next_id}", goal=goal, after=after)
     board.next_id += 1
     section.add(task)
+    board.sort_by_after()
     return task.id
 
 
@@ -65,7 +80,8 @@ def split_task(config: models.Config, board: models.Board, id: str, goals: list[
 
     IDs and section names match case-insensitively. The parent keeps its ID
     and goal, retired in rejected; each goal becomes a fresh task with a new ID
-    appended to todo in the given order. Splitting is only allowed from sections where a move to
+    appended to todo in the given order, inheriting the parent's dependencies.
+    Splitting is only allowed from sections where a move to
     the rejected section is permitted (e.g. not done or rejected). Everything is validated before
     the board is mutated, so a failed split leaves the board untouched.
 
@@ -105,8 +121,9 @@ def split_task(config: models.Config, board: models.Board, id: str, goals: list[
 
     new_ids: list[str] = []
     for goal in goals:
-        task = models.Task(id=f"T{board.next_id}", goal=goal)
+        task = models.Task(id=f"T{board.next_id}", goal=goal, after=list(parent.after))  # children inherit dependencies
         board.next_id += 1
         todo.add(task)
         new_ids.append(task.id)
+    board.sort_by_after()  # keep sections dependency-sorted (ADR D14)
     return new_ids
