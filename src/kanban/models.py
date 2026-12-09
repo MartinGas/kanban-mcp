@@ -1,9 +1,13 @@
-"""Data model for a kanban board: config + valid-by-construction board."""
+"""Data model for a kanban board: config + valid-by-construction board.
+
+General notes:
+- Models always maintain casefolded strings for indices. External arguments need to be casefolded for lookup.
+"""
 
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 
 @dataclass
@@ -78,16 +82,26 @@ class Task:
     Attributes:
         id: Unique identifier of the task within a board, e.g. 'T7'.
         goal: One-line goal of the task (its acceptance criterion).
+        after: Ids of tasks that should be finished first, stored casefolded.
     """
 
     id: str
     goal: str
+    after: list[str] = field(default_factory=list)
+
+    def __post_init__(self) -> None:
+        self.after = [d.casefold() for d in self.after]
 
 
 class Section:
     """Owned section of a kanban board; tasks indexed by casefolded task id.
 
     Construct with a plain list of tasks; mutate via add/pop_task.
+    Stores tasks in stable order by dependency.
+
+    Invariants:
+    1. Task dependencies form a DAG.
+    2. Tasks are partially ordered to satisfy the after-relation.
 
     Attributes:
         title: Casefolded canonical section name.
@@ -100,16 +114,19 @@ class Section:
             title: Section title; stored casefolded as the canonical name.
             tasks: Initial tasks of the section.
         """
-        self.title = title  # casefolded canonical name
-        self._tasks: dict[str, Task] = {t.id.casefold(): t for t in tasks}
+        self.title = title.casefold()
+        # Dicts preserve insertion order.
+        self._tasks: dict[str, Task] = {}
+        for t in tasks:
+            self.add(t)
 
     @property
     def tasks(self) -> Mapping[str, Task]:
         """Tasks by casefolded id.
 
         Returns:
-            Read-only mapping of casefolded task id to Task; mutate the
-            section via add/pop_task.
+            Read-only mapping of casefolded task id to the associated Task. Iteration order
+            is task order.
         """
         return self._tasks
 
@@ -125,12 +142,24 @@ class Section:
         return self._tasks.get(id.casefold())
 
     def add(self, task: Task) -> None:
-        """Insert a task, indexed by casefolded id.
+        """Insert a task, indexed by casefolded id, then re-sort the section by dependency.
 
         Args:
             task: The task to add; replaces any existing task with the same id.
+
+        Raises:
+            RuntimeError: If `task` induces a dependency cycle within the
+                section (propagated from order_by_after; cross-section and
+                unknown ids are ignored). A failed add leaves the section
+                untouched.
         """
-        self._tasks[task.id.casefold()] = task
+        key = task.id.casefold()
+        self._tasks[key] = task
+        try:
+            self.order_by_after()
+        except RuntimeError:
+            del self._tasks[key]  # roll back: a failed add must not mutate the section
+            raise
 
     def pop_task(self, id: str) -> Task:
         """Remove and return a task.
@@ -146,6 +175,37 @@ class Section:
         """
         return self._tasks.pop(id.casefold())
 
+    def order_by_after(self) -> None:
+        """Re-order tasks in place so same-section dependencies come first.
+
+        Sorts tasks into a stable topological order: dependents come after
+        their dependencies, and the order of all other tasks remains as is.
+        Dependencies on tasks in other sections and unknown ids impose no
+        constraint.
+
+        Raises:
+            RuntimeError: If the DAG invariant is violated by an ordering
+                cycle within the section.
+        """
+        remaining = {id: task for id, task in self._tasks.items()}
+        ordered: dict[str, Task] = {}
+
+        def is_ready(task: Task) -> bool:
+            return all(dep not in remaining for dep in task.after)
+
+        while len(remaining) > 0:
+            try:
+                id, task = next(id_to_task for id_to_task in remaining.items() if is_ready(id_to_task[1]))
+            except StopIteration:
+                conflict = "\n".join(f"{t.id} -> {t.after}" for t in remaining.values())
+                raise RuntimeError(f"Caught cycles in section {self.title}:\n{conflict}")
+            
+            # Dicts iterate in insertion order, so picking the first ready entry keeps the order stable.
+            ordered[id] = task
+            del remaining[id]
+
+        self._tasks = ordered
+
 
 class Board:
     """Kanban board: owned sections indexed by casefolded title.
@@ -156,13 +216,15 @@ class Board:
     """
 
     def __init__(self, sections: Iterable[Section] = ()) -> None:
-        """Initialize a board.
+        """Initialize the board.
+
+        The next counter always starts at 1. It needs to be set externally by the parser.
 
         Args:
             sections: Initial sections of the board.
         """
-        self._sections: dict[str, Section] = {s.title.casefold(): s for s in sections}
-        self.next_id = 1  # task id counter (T<n>); the parser initializes it from the board file
+        self._sections: dict[str, Section] = {s.title: s for s in sections}
+        self.next_id = 1
 
     @property
     def sections(self) -> Mapping[str, Section]:
@@ -218,3 +280,8 @@ class Board:
         if section is None:
             section = self.append(key)
         return section
+
+    def sort_by_after(self) -> None:
+        """Order every section's tasks by dependency (see Section.order_by_after)."""
+        for section in self._sections.values():
+            section.order_by_after()

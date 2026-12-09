@@ -79,3 +79,47 @@ def test_config_rejects_rejected_with_outgoing_moves():
             sections=frozenset({"todo", "rejected"}),
             permitted_moves={"todo": frozenset({"rejected"}), "rejected": frozenset({"todo"})},
         )
+
+
+def test_task_after_defaults_to_empty():
+    assert models.Task(id="T1", goal="x").after == []
+
+
+def test_task_after_is_casefolded_at_entry():
+    assert models.Task(id="T1", goal="x", after=["T2", "t3"]).after == ["t2", "t3"]
+
+
+def test_section_order_by_after_puts_dependencies_first():
+    t1 = models.Task(id="T1", goal="a")
+    t2 = models.Task(id="T2", goal="b", after=["T1"])
+    t3 = models.Task(id="T3", goal="c", after=["T2"])
+    section = models.Section("todo", [t3, t1, t2])  # wrong order on purpose
+
+    section.order_by_after()
+
+    assert [t.id for t in section.tasks.values()] == ["T1", "T2", "T3"]
+
+
+def test_section_order_by_after_is_stable():
+    # Once T1 is placed, T2 is ready and must keep its original position ahead
+    # of the free task T3 (a free-tasks-first order would give T1, T3, T2).
+    section = models.Section("todo", [
+        models.Task(id="T2", goal="b", after=["T1"]),
+        models.Task(id="T1", goal="a"),
+        models.Task(id="T3", goal="c"),
+    ])
+
+    section.order_by_after()
+
+    assert [t.id for t in section.tasks.values()] == ["T1", "T2", "T3"]
+
+
+def test_section_order_by_after_ignores_unknown_ids():
+    section = models.Section("todo", [
+        models.Task(id="T1", goal="a", after=["T99"]),
+        models.Task(id="T2", goal="b"),
+    ])
+
+    section.order_by_after()
+
+    assert [t.id for t in section.tasks.values()] == ["T1", "T2"]

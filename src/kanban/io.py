@@ -79,7 +79,7 @@ def load_board(path: pathlib.Path, config: models.Config) -> models.Board:
     known_ids = {t.id.casefold() for s in board.sections.values() for t in s.tasks.values()}
     for section in board.sections.values():
         for task in section.tasks.values():
-            task.after = [d for d in task.after if d.casefold() in known_ids]
+            task.after = [d for d in task.after if d in known_ids]
 
     board.sort_by_after()
     return board

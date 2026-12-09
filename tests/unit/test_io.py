@@ -120,7 +120,7 @@ def test_load_board_parses_dependency_marker(tmp_path: pathlib.Path):
 
     assert t1.after == []  # no marker, no dependencies
     assert t2.goal == "wire server"  # whitespace around the marker is stripped
-    assert t2.after == ["T1", "T3"]
+    assert t2.after == ["t1", "t3"]  # stored casefolded: case-insensitive by construction
 
 
 def test_load_board_rejects_existing_md_file_without_todo_section(tmp_path: pathlib.Path):
@@ -187,7 +187,7 @@ def test_write_board_renders_dependency_marker_compactly(tmp_path: pathlib.Path)
 
     io.write_board(tmp_path / "kanban.md", board)
 
-    assert (tmp_path / "kanban.md").read_text() == "## todo\n- T1: a\n- T3: c\n- T2: wire server ?T1,T3\n"
+    assert (tmp_path / "kanban.md").read_text() == "## todo\n- T1: a\n- T3: c\n- T2: wire server ?t1,t3\n"
 
 
 def test_write_board_writes_tasks_in_section_order(tmp_path: pathlib.Path):
@@ -200,7 +200,7 @@ def test_write_board_writes_tasks_in_section_order(tmp_path: pathlib.Path):
 
     io.write_board(tmp_path / "kanban.md", board)
 
-    assert (tmp_path / "kanban.md").read_text() == "## todo\n- T1: write parser\n- T2: wire server ?T1\n"
+    assert (tmp_path / "kanban.md").read_text() == "## todo\n- T1: write parser\n- T2: wire server ?t1\n"
 
 
 def test_parse_markdown_extracts_correct_headings_orderless():
