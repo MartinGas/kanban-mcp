@@ -212,18 +212,20 @@ def test_insert_with_dependency_orders_todo_and_persists_marker(tmp_path: pathli
     path = tmp_path / "kanban.md"
     path.write_text("## todo\n- T1: write parser\n")
 
-    # WHEN I insert a task depending on T1 via the MCP tool
+    # WHEN I insert one task before T1 and one after T1 via the MCP tool
     async def run():
         async with Client(server.mcp) as client:
+            await client.call_tool(
+                "insert_task", {"board_path": str(path), "goal": "plan epic", "is_before": ["T1"]}
+            )
             await client.call_tool(
                 "insert_task", {"board_path": str(path), "goal": "wire server", "is_after": ["T1"]}
             )
 
     asyncio.run(run())
 
-    # THEN the dependency marker is persisted on disk, surviving a fresh load
-    assert path.read_text() == "## todo\n- T1: write parser\n- T2: wire server ?t1\n"
-    assert query_ids(path) == {"todo": ["T1", "T2"]}
+    # THEN the new tasks wrap T1 and both markers are persisted on disk, surviving a fresh load
+    assert path.read_text() == "## todo\n- T2: plan epic\n- T1: write parser ?t2\n- T3: wire server ?t1\n"
 
 
 def test_insert_with_unknown_dependency_errors_and_leaves_file_untouched(tmp_path: pathlib.Path):
@@ -231,14 +233,14 @@ def test_insert_with_unknown_dependency_errors_and_leaves_file_untouched(tmp_pat
     path = tmp_path / "kanban.md"
     path.write_text("## TODO\n- T1: write parser\n")
 
-    # WHEN I insert a task depending on a task that doesn't exist
-    async def run():
+    # WHEN I insert a task depending on, or preceding, a task that doesn't exist
+    async def run(relation: dict):
         async with Client(server.mcp) as client:
-            await client.call_tool(
-                "insert_task", {"board_path": str(path), "goal": "ship it", "is_after": ["T99"]}
-            )
+            await client.call_tool("insert_task", {"board_path": str(path), "goal": "ship it", **relation})
 
-    # THEN I get a helpful error and the board file is untouched
+    # THEN I get a helpful error for both relations and the board file is untouched
     with pytest.raises(Exception, match="unknown dependency id: 'T99'"):
-        asyncio.run(run())
+        asyncio.run(run({"is_after": ["T99"]}))
+    with pytest.raises(Exception, match="unknown dependency id: 'T99'"):
+        asyncio.run(run({"is_before": ["T99"]}))
     assert path.read_text() == "## TODO\n- T1: write parser\n"

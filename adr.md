@@ -71,3 +71,6 @@ Tasks within a section are ordered by dependency, and every manipulation respect
 
 ### D15 — Task ids: any alphanumeric on disk, `T<n>` only when generated
 A task id on the board is any alphanumeric token, unique case-insensitively per board (`Foo` and `foo` are the same task). The MCP only *generates* ids in the `T<n>` format: the counter is one past the highest existing `T<n>` id, so generated ids never collide with board content. Related to D13: a trailing `?<word>` on a bullet is always parsed as a dependency marker, so a goal must not end in `?<word>`.
+
+### D16 — Supported dependency relations
+Task insertion supports is_after and is_before relation, but the persisted markdown only supports is_after. This allows flexible use while Markdown format remains minimal.
