@@ -30,6 +30,26 @@ def test_section_task_lookup_is_case_insensitive():
     assert task.id == "T1"
 
 
+def test_section_add_inserts_task():
+    section = models.Section("todo", tasks=[models.Task(id="T2", goal="x")])
+    task = models.Task(id="T1", goal="y")
+
+    section.add(task)
+
+    assert section.task("T1") is task
+    assert section.task("t1") is task
+    assert list(section.tasks) == ["t2", "t1"]
+
+def test_section_add_replaces_existing_task_with_same_id():
+    section = models.Section("todo", [models.Task(id="T1", goal="old")])
+    replacement = models.Task(id="t1", goal="new")
+
+    section.add(replacement)
+
+    assert section.task("T1") is replacement
+    assert len(section.tasks) == 1
+
+
 def test_section_pop_task_removes_task():
     section = models.Section("todo", [models.Task(id="T1", goal="x")])
     section.pop_task("T1")
