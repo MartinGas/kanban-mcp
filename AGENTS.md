@@ -47,6 +47,16 @@ A linear workflow typically looks like this:
 Often we don't work linearly, but work concurrently on specs and implementation. 
 A planner agent writes the spec and a separate implementer agent consumes it to produce tests and code.
 
+## Testing
+Some general rules you should follow on testing:
+1. Write or modify tests before you write the implementation.
+2. Test primarily public functions. Only test private functions if they've absorbed substantial complexity that's hard to test through public functions.
+3. Prefer black-box tests of the object under test (e.g. unit, interaction, system).
+4. Use minimal asserts while covering the test objective.
+
+Special rules that only apply to system tests:
+- Write few system tests. If you can extend an existing one with new behavior that covers the same use case, go for it.
+
 ## Tech stack
 - uv: env, deps, run (`uv run kanban`, `uv run pytest`)
 - fastmcp: MCP SDK; filelock: board file lock
