@@ -205,3 +205,40 @@ def test_insert_with_epic_directory_creates_kanban_md_inside_it(tmp_path: pathli
     assert new_id == "T1"
     assert listing == {"todo": ["T1"]}
     assert (tmp_path / "kanban.md").read_text() == "## todo\n- T1: write parser\n"
+
+
+def test_insert_with_dependency_orders_todo_and_persists_marker(tmp_path: pathlib.Path):
+    # GIVEN a pre-existing board with T1 in todo
+    path = tmp_path / "kanban.md"
+    path.write_text("## todo\n- T1: write parser\n")
+
+    # WHEN I insert a task depending on T1 via the MCP tool
+    async def run():
+        async with Client(server.mcp) as client:
+            await client.call_tool(
+                "insert_task", {"board_path": str(path), "goal": "wire server", "is_after": ["T1"]}
+            )
+
+    asyncio.run(run())
+
+    # THEN the dependency marker is persisted on disk, surviving a fresh load
+    assert path.read_text() == "## todo\n- T1: write parser\n- T2: wire server ?t1\n"
+    assert query_ids(path) == {"todo": ["T1", "T2"]}
+
+
+def test_insert_with_unknown_dependency_errors_and_leaves_file_untouched(tmp_path: pathlib.Path):
+    # GIVEN a pre-existing board
+    path = tmp_path / "kanban.md"
+    path.write_text("## TODO\n- T1: write parser\n")
+
+    # WHEN I insert a task depending on a task that doesn't exist
+    async def run():
+        async with Client(server.mcp) as client:
+            await client.call_tool(
+                "insert_task", {"board_path": str(path), "goal": "ship it", "is_after": ["T99"]}
+            )
+
+    # THEN I get a helpful error and the board file is untouched
+    with pytest.raises(Exception, match="unknown dependency id: 'T99'"):
+        asyncio.run(run())
+    assert path.read_text() == "## TODO\n- T1: write parser\n"

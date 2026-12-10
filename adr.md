@@ -68,3 +68,6 @@ A task may declare which tasks should be finished first. The sole effect is the 
 
 ### D14 — Invariant: sections are always sorted by dependency
 Tasks within a section are ordered by dependency, and every manipulation respects that order — insert, move, split, and read all leave sections sorted. Reading re-sorts silently — a wrong order on disk is corrected, not reported — and the next write persists it.
+
+### D15 — Task ids: any alphanumeric on disk, `T<n>` only when generated
+A task id on the board is any alphanumeric token, unique case-insensitively per board (`Foo` and `foo` are the same task). The MCP only *generates* ids in the `T<n>` format: the counter is one past the highest existing `T<n>` id, so generated ids never collide with board content. Related to D13: a trailing `?<word>` on a bullet is always parsed as a dependency marker, so a goal must not end in `?<word>`.
