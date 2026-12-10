@@ -20,20 +20,21 @@
 ## Structure
 - `src/kanban/models.py`: data models, stupid, no behavior beyond look ups
 - `src/kanban/server.py`: FastMCP wiring (thin), entry point `main()`
-- `src/kanban/io.py`: IO and parsing logic
+- `src/kanban/io.py`: all IO and parsing logic, no string parsing anywhere else!
 - `src/kanban/kanban.py`: pure Kanban board mechanics
 - `tests/`: pytest, one test module per source module
 - `SKILL.md`: board format + workflow spec — guide when uncertain, not source of truth
 - `adr.md`: architecture decision record
 
-## Agent Behavior
-- Communicate concisely and directly
-- Think first, understand context
-- Reason backwards from goals, weigh tradeoffs between goal and competing concerns
-- Document purpose, args, return values, pre/post conditions, no fluff
-- Comments: only to pin down intent if not visible from code (structure, names, convention)
-- Push back on poor design choices we'll regret later, state what we'd regret to start discussion
-- Be pragmatic: prioritize progress, accept temporary solutions
+## Guardrails
+- Always communicate concisely and directly
+- Always think within context before you act. If context is missing, ask for it.
+- Always reason backwards from goals, weigh tradeoffs between goal and competing concerns
+- Always document purpose, args, return values, pre/post conditions, no fluff
+- Always use inline comments if and only if you need to pin down intent that is not visible from code (structure, names, convention). Inline-comments shall be as short as possible, mostly 1 succinct line.
+- Always push back on poor design choices we'll regret later. State what we'd regret to start a discussion
+- Mostly prioritize progress, accept temporary solutions
+- Rarely edit more than 2 files at the same time, unless explicitly asked for it. 
 
 ## Coding workflow
 A linear workflow typically looks like this:
