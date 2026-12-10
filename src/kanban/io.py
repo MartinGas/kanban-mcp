@@ -75,13 +75,14 @@ def load_board(path: pathlib.Path, config: models.Config) -> models.Board:
     if todo_key is not None and board.section(todo_key) is None:
         raise ValueError(f"not a kanban board (no TODO section): {path}")
 
-    # remove unknown ids
+    # Remove unknown ids to sort sections
     known_ids = {t.id.casefold() for s in board.sections.values() for t in s.tasks.values()}
     for section in board.sections.values():
         for task in section.tasks.values():
             task.after = [d for d in task.after if d in known_ids]
 
-    board.sort_by_after()
+        section.order_by_after()
+
     return board
 
 
