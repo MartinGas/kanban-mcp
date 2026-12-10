@@ -97,11 +97,7 @@ class Section:
     """Owned section of a kanban board; tasks indexed by casefolded task id.
 
     Construct with a plain list of tasks; mutate via add/pop_task.
-    Stores tasks in stable order by dependency.
-
-    Invariants:
-    1. Task dependencies form a DAG.
-    2. Tasks are partially ordered to satisfy the after-relation.
+    Tasks are kept in insertion order.
 
     Attributes:
         title: Casefolded canonical section name.
@@ -142,24 +138,13 @@ class Section:
         return self._tasks.get(id.casefold())
 
     def add(self, task: Task) -> None:
-        """Insert a task, indexed by casefolded id, then re-sort the section by dependency.
+        """Insert a task, indexed by casefolded id at the end of the section.
 
         Args:
             task: The task to add; replaces any existing task with the same id.
-
-        Raises:
-            RuntimeError: If `task` induces a dependency cycle within the
-                section (propagated from order_by_after; cross-section and
-                unknown ids are ignored). A failed add leaves the section
-                untouched.
         """
         key = task.id.casefold()
         self._tasks[key] = task
-        try:
-            self.order_by_after()
-        except RuntimeError:
-            del self._tasks[key]  # roll back: a failed add must not mutate the section
-            raise
 
     def pop_task(self, id: str) -> Task:
         """Remove and return a task.
@@ -184,8 +169,8 @@ class Section:
         constraint.
 
         Raises:
-            RuntimeError: If the DAG invariant is violated by an ordering
-                cycle within the section.
+            RuntimeError: If the after-relation contains a cycle within
+                the section.
         """
         remaining = {id: task for id, task in self._tasks.items()}
         ordered: dict[str, Task] = {}
@@ -198,8 +183,8 @@ class Section:
                 id, task = next(id_to_task for id_to_task in remaining.items() if is_ready(id_to_task[1]))
             except StopIteration:
                 conflict = "\n".join(f"{t.id} -> {t.after}" for t in remaining.values())
-                raise RuntimeError(f"Caught cycles in section {self.title}:\n{conflict}")
-            
+                raise RuntimeError(f"Caught cycles in section {self.title}:\n{conflict}") from None
+
             # Dicts iterate in insertion order, so picking the first ready entry keeps the order stable.
             ordered[id] = task
             del remaining[id]
@@ -280,8 +265,3 @@ class Board:
         if section is None:
             section = self.append(key)
         return section
-
-    def sort_by_after(self) -> None:
-        """Order every section's tasks by dependency (see Section.order_by_after)."""
-        for section in self._sections.values():
-            section.order_by_after()
