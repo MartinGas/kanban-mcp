@@ -55,7 +55,9 @@ def list_tasks(board_path: str, sections: list[str] | None = None) -> dict[str, 
     }
 
 @mcp.tool
-def insert_task(board_path: str, goal: str, is_after: list[str] | None = None) -> str:
+def insert_task(
+    board_path: str, goal: str, is_after: list[str] | None = None, is_before: list[str] | None = None
+) -> str:
     """Insert task as TODO into board.
 
     Tasks are characterized by their goal.
@@ -64,15 +66,17 @@ def insert_task(board_path: str, goal: str, is_after: list[str] | None = None) -
     Args:
         board_path: Path to the epic directory or to the kanban.md file itself.
         goal: Describes the goal of the task.
-        is_after: Ids of tasks that should be finished first (persisted as a
-            `?T1,T2` marker on the bullet); each must exist on the board already.
+        is_after: Ids of tasks that should be finished first. Ppersisted as a
+            `?T1,T2` marker on the new task's bullet. Each must exist on the board already.
+        is_before: Ids of tasks that should be finished after the new task. Persisted as a marker on 
+            the existing dependent task. Each must exist on the board already.
 
     Returns:
         Task ID for the newly inserted task.
     """
     path = pathlib.Path(board_path)
     board = io.load_board(path, config)
-    new_id = kanban.insert_task(config, board, goal, is_after or [])
+    new_id = kanban.insert_task(config, board, goal, is_after or [], is_before or [])
     io.write_board(path, board)
     return new_id
 
