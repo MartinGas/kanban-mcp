@@ -43,7 +43,9 @@ def move_task(config: models.Config, board: models.Board, id: str, target: str) 
     section.order_by_after()
 
 
-def insert_task(config: models.Config, board: models.Board, goal: str, is_after: list[str]) -> str:
+def insert_task(
+    config: models.Config, board: models.Board, goal: str, is_after: list[str], is_before: list[str]
+) -> str:
     """Insert a new task with `goal` into the TODO section and restores order.
 
     The id is taken from the board's counter (`board.next_id`, initialized at
@@ -56,8 +58,11 @@ def insert_task(config: models.Config, board: models.Board, goal: str, is_after:
         config: Owned sections, permitted moves, and fixed-role sections.
         board: Board to modify in place.
         goal: One-line goal of the task (its acceptance criterion).
-        is_after: Ids of tasks that should be finished first; each must
-            already be on the board.
+        is_after: Ids of tasks that should be finished before the new task first.
+            Each must already be on the board.
+        is_before: Ids of tasks that should be finished after the new task.
+            Each must already be on the board. Expressed through after-marker
+            on the target.
 
     Returns:
         The id assigned to the new task, e.g. 'T7'.
@@ -65,15 +70,21 @@ def insert_task(config: models.Config, board: models.Board, goal: str, is_after:
     Raises:
         ValueError: If no task with a dependency id exists on the board.
     """
-    after = list(is_after)
-    for dep in after:
+    for dep in is_after + is_before:
         if not any(s.task(dep) is not None for s in board.sections.values()):
             raise ValueError(f"unknown dependency id: {dep!r} (no such task on the board)")
 
     section = board.get_or_create(config.todo_section)
-    task = models.Task(id=f"T{board.next_id}", goal=goal, after=after)
+    task = models.Task(id=f"T{board.next_id}", goal=goal, after=is_after)
     board.next_id += 1
     section.add(task)
+
+    for dep in is_before:
+        target_section = next(s for s in board.sections.values() if s.task(dep) is not None)
+        target = target_section.task(dep)
+        assert target is not None
+        target.after.append(task.id.casefold())
+
     section.order_by_after()
     return task.id
 

@@ -68,7 +68,7 @@ def insert_task(
         goal: Describes the goal of the task.
         is_after: Ids of tasks that should be finished first. Ppersisted as a
             `?T1,T2` marker on the new task's bullet. Each must exist on the board already.
-        is_before: Ids of tasks that should be finished after the new task. Persisted as a marker on 
+        is_before: Ids of tasks that should be finished after the new task. Persisted as a marker on
             the existing dependent task. Each must exist on the board already.
 
     Returns:

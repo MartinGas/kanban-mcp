@@ -201,9 +201,65 @@ def test_insert_task_may_depend_on_task_in_another_section():
     assert [t.id for t in todo.tasks.values()] == ["T1"]  # cross-section dependency imposes no order
 
 
+def test_insert_task_with_is_before_sorts_as_expected():
+    # GIVEN a board with T1 in todo
+    t1 = models.Task(id="T1", goal="write parser")
+    board = models.Board(sections=[models.Section("todo", [t1])])
+    board.next_id = 2
+
+    # WHEN I insert a task that should come before T1
+    new_id = kanban.insert_task(CONFIG, board, "plan epic", is_after=[], is_before=["T1"])
+
+    # THEN the new task sorts before T1 and the marker lands on T1
+    todo = board.section("todo")
+    assert todo is not None
+    assert new_id == "T2"
+    assert [t.id for t in todo.tasks.values()] == ["T2", "T1"]
+    t1 = todo.task("T1")
+    assert t1 is not None
+    assert t1.after == ["t2"]  # marker lands on the existing task
+
+
+def test_insert_task_unknown_before_id_raises_and_leaves_board_untouched():
+    # GIVEN a board with T1 in todo
+    t1 = models.Task(id="T1", goal="write parser")
+    board = models.Board(sections=[models.Section("todo", [t1])])
+
+    # WHEN I insert a task preceding a task that doesn't exist
+    with pytest.raises(ValueError, match="unknown dependency id: 'T99'"):
+        kanban.insert_task(CONFIG, board, "plan epic", is_after=[], is_before=["T99"])
+
+    # THEN the board and id counter are untouched
+    assert grouping(board) == {"todo": {"T1"}}
+    assert board.next_id == 1
+
+
+def test_insert_task_may_precede_task_in_another_section():
+    # GIVEN a board with T0 in done and an empty todo
+    board = models.Board(sections=[
+        models.Section("todo"),
+        models.Section("done", [models.Task(id="T0", goal="init")]),
+    ])
+
+    # WHEN I insert a task that should come before T0
+    new_id = kanban.insert_task(CONFIG, board, "plan epic", is_after=[], is_before=["T0"])
+
+    # THEN todo order is unconstrained and the marker lands on T0
+    todo = board.section("todo")
+    assert todo is not None
+    assert new_id == "T1"
+    assert [t.id for t in todo.tasks.values()] == ["T1"]  # cross-section dependency imposes no order
+    done = board.section("done")
+    assert done is not None
+    t0 = done.task("T0")
+    assert t0 is not None
+    assert t0.after == ["t1"]
+
+
 def test_move_task_keeps_dependencies_and_resorts_target_section():
     t2 = models.Task(id="T2", goal="wire server", after=["T1"])
-    board = models.Board(sections=[models.Section("todo", [T1]), models.Section("refined", [t2])])
+    t1 = models.Task(id="T1", goal="write parser")
+    board = models.Board(sections=[models.Section("todo", [t1]), models.Section("refined", [t2])])
 
     kanban.move_task(CONFIG, board, "T1", "refined")
 
