@@ -15,15 +15,13 @@ CONFIG = models.Config(
     },
 )
 
-T1 = models.Task(id="T1", goal="write parser")
-
-
 def grouping(board: models.Board) -> dict[str, set[str]]:
     return {title: {t.id for t in s.tasks.values()} for title, s in board.sections.items()}
 
 
 def test_move_task_moves_to_permitted_section():
-    board = models.Board(sections=[models.Section("refined"), models.Section("todo", [T1])])
+    t1 = models.Task(id="T1", goal="write parser")
+    board = models.Board(sections=[models.Section("refined"), models.Section("todo", [t1])])
 
     kanban.move_task(CONFIG, board, "T1", "refined")
 
@@ -31,7 +29,8 @@ def test_move_task_moves_to_permitted_section():
 
 
 def test_move_task_creates_missing_target_section():
-    board = models.Board(sections=[models.Section("todo", [T1])])
+    t1 = models.Task(id="T1", goal="write parser")
+    board = models.Board(sections=[models.Section("todo", [t1])])
 
     kanban.move_task(CONFIG, board, "T1", "refined")
 
@@ -39,7 +38,8 @@ def test_move_task_creates_missing_target_section():
 
 
 def test_move_task_target_is_case_insensitive():
-    board = models.Board(sections=[models.Section("todo", [T1])])
+    t1 = models.Task(id="T1", goal="write parser")
+    board = models.Board(sections=[models.Section("todo", [t1])])
 
     kanban.move_task(CONFIG, board, "T1", "REFINED")
 
@@ -47,7 +47,8 @@ def test_move_task_target_is_case_insensitive():
 
 
 def test_move_task_id_is_case_insensitive():
-    board = models.Board(sections=[models.Section("todo", [T1])])
+    t1 = models.Task(id="T1", goal="write parser")
+    board = models.Board(sections=[models.Section("todo", [t1])])
 
     kanban.move_task(CONFIG, board, "t1", "refined")
 
@@ -55,14 +56,16 @@ def test_move_task_id_is_case_insensitive():
 
 
 def test_move_task_unknown_target_raises():
-    board = models.Board(sections=[models.Section("todo", [T1])])
+    t1 = models.Task(id="T1", goal="write parser")
+    board = models.Board(sections=[models.Section("todo", [t1])])
 
     with pytest.raises(ValueError):
         kanban.move_task(CONFIG, board, "T1", "info")
 
 
 def test_move_task_not_permitted_raises():
-    board = models.Board(sections=[models.Section("todo", [T1])])
+    t1 = models.Task(id="T1", goal="write parser")
+    board = models.Board(sections=[models.Section("todo", [t1])])
 
     with pytest.raises(
         ValueError,
@@ -72,7 +75,8 @@ def test_move_task_not_permitted_raises():
 
 
 def test_move_task_unknown_id_raises():
-    board = models.Board(sections=[models.Section("todo", [T1])])
+    t1 = models.Task(id="T1", goal="write parser")
+    board = models.Board(sections=[models.Section("todo", [t1])])
 
     with pytest.raises(ValueError):
         kanban.move_task(CONFIG, board, "T99", "refined")
@@ -81,7 +85,7 @@ def test_move_task_unknown_id_raises():
 def test_insert_task_happy_path():
     board = models.Board(sections=[models.Section("todo")])
 
-    new_id = kanban.insert_task(CONFIG, board, "write parser", is_after=[])
+    new_id = kanban.insert_task(CONFIG, board, "write parser", is_after=[], is_before=[])
 
     assert new_id == "T1"
     assert grouping(board) == {"todo": {"T1"}}
@@ -95,14 +99,15 @@ def test_insert_task_happy_path():
 def test_insert_task_creates_missing_todo_section():
     board = models.Board()
 
-    new_id = kanban.insert_task(CONFIG, board, "write parser", is_after=[])
+    new_id = kanban.insert_task(CONFIG, board, "write parser", is_after=[], is_before=[])
 
     assert new_id == "T1"
     assert grouping(board) == {"todo": {"T1"}}
 
 
 def test_split_task_rejects_parent_and_seeds_todo():
-    board = models.Board(sections=[models.Section("todo", [T1])])
+    t1 = models.Task(id="T1", goal="write parser")
+    board = models.Board(sections=[models.Section("todo", [t1])])
     board.next_id = 2
 
     new_ids = kanban.split_task(CONFIG, board, "T1", ["write spec", "write code"])
@@ -118,7 +123,8 @@ def test_split_task_rejects_parent_and_seeds_todo():
 
 
 def test_split_task_seeds_todo_even_from_other_sections():
-    board = models.Board(sections=[models.Section("refined", [T1]), models.Section("todo")])
+    t1 = models.Task(id="T1", goal="write parser")
+    board = models.Board(sections=[models.Section("refined", [t1]), models.Section("todo")])
     board.next_id = 2
 
     new_ids = kanban.split_task(CONFIG, board, "T1", ["only part"])
@@ -127,7 +133,8 @@ def test_split_task_seeds_todo_even_from_other_sections():
     assert grouping(board) == {"refined": set(), "todo": {"T2"}, "rejected": {"T1"}}
 
 def test_split_task_appends_children_after_existing_todo_tasks():
-    board = models.Board(sections=[models.Section("todo", [T1, models.Task(id="T2", goal="other")])])
+    t1 = models.Task(id="T1", goal="write parser")
+    board = models.Board(sections=[models.Section("todo", [t1, models.Task(id="T2", goal="other")])])
     board.next_id = 3
 
     new_ids = kanban.split_task(CONFIG, board, "T1", ["a", "b", "c"])
@@ -136,7 +143,8 @@ def test_split_task_appends_children_after_existing_todo_tasks():
     assert grouping(board) == {"todo": {"T2", "T3", "T4", "T5"}, "rejected": {"T1"}}
 
 def test_split_task_unknown_id_raises_and_leaves_board_untouched():
-    board = models.Board(sections=[models.Section("todo", [T1])])
+    t1 = models.Task(id="T1", goal="write parser")
+    board = models.Board(sections=[models.Section("todo", [t1])])
     board.next_id = 2
 
     with pytest.raises(ValueError, match="unknown task: 'T99'"):
@@ -146,7 +154,8 @@ def test_split_task_unknown_id_raises_and_leaves_board_untouched():
 
 
 def test_split_task_empty_goals_raises_and_leaves_board_untouched():
-    board = models.Board(sections=[models.Section("todo", [T1])])
+    t1 = models.Task(id="T1", goal="write parser")
+    board = models.Board(sections=[models.Section("todo", [t1])])
 
     with pytest.raises(ValueError, match="non-empty"):
         kanban.split_task(CONFIG, board, "T1", [])
@@ -155,7 +164,8 @@ def test_split_task_empty_goals_raises_and_leaves_board_untouched():
 
 
 def test_split_task_from_done_raises_and_leaves_board_untouched():
-    board = models.Board(sections=[models.Section("done", [T1]), models.Section("todo")])
+    t1 = models.Task(id="T1", goal="write parser")
+    board = models.Board(sections=[models.Section("done", [t1]), models.Section("todo")])
 
     with pytest.raises(ValueError, match="cannot split task 'T1'"):
         kanban.split_task(CONFIG, board, "T1", ["a"])
@@ -166,10 +176,11 @@ def test_split_task_from_done_raises_and_leaves_board_untouched():
 
 def test_insert_task_with_is_after_sorts_as_expected():
     t2 = models.Task(id="T2", goal="wire server", after=["T1"])
-    board = models.Board(sections=[models.Section("todo", [T1, t2])])
+    t1 = models.Task(id="T1", goal="write parser")
+    board = models.Board(sections=[models.Section("todo", [t1, t2])])
     board.next_id = 3
 
-    new_id = kanban.insert_task(CONFIG, board, "ship it", is_after=["T1"])
+    new_id = kanban.insert_task(CONFIG, board, "ship it", is_after=["T1"], is_before=[])
 
     todo = board.section("todo")
     assert todo is not None
@@ -178,10 +189,11 @@ def test_insert_task_with_is_after_sorts_as_expected():
 
 
 def test_insert_task_unknown_dependency_id_raises_and_leaves_board_untouched():
-    board = models.Board(sections=[models.Section("todo", [T1])])
+    t1 = models.Task(id="T1", goal="write parser")
+    board = models.Board(sections=[models.Section("todo", [t1])])
 
     with pytest.raises(ValueError, match="unknown dependency id: 'T99'"):
-        kanban.insert_task(CONFIG, board, "ship it", is_after=["T99"])
+        kanban.insert_task(CONFIG, board, "ship it", is_after=["T99"], is_before=[])
 
     assert grouping(board) == {"todo": {"T1"}}
     assert board.next_id == 1
@@ -193,7 +205,7 @@ def test_insert_task_may_depend_on_task_in_another_section():
         models.Section("done", [models.Task(id="T0", goal="init")]),
     ])
 
-    new_id = kanban.insert_task(CONFIG, board, "ship it", is_after=["T0"])
+    new_id = kanban.insert_task(CONFIG, board, "ship it", is_after=["T0"], is_before=[])
 
     todo = board.section("todo")
     assert todo is not None
