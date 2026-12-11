@@ -65,7 +65,7 @@ Special rules that only apply to system tests:
 
 ## Tooling
 - We're using a Kanban to manage our own development too. Since this is a small project, we're using one board for everything at `.cache/kanban.md`. Use the Kanban MCP to manage it.
-- Validation: run only `./scripts/validate.sh` to match the bash whitelist. Runs `ty`, `ruff`, and unit tests until first failure.
+- Validation: run command line `./scripts/validate.sh` to match the bash whitelist, no other command chained in. Runs `ty`, `ruff`, and unit tests until first failure.
 
 ## Conventions
 - Google-style docstrings
