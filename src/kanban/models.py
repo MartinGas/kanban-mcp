@@ -191,6 +191,44 @@ class Section:
 
         self._tasks = ordered
 
+    def _find_cycle(self) -> list[str] | None:
+        """Detect a cycle in the section's after-graph by DFS.
+
+        Returns:
+            The casefolded ids of one cycle with the first id repeated at the
+            end (e.g. ['t1', 't2', 't1']), or None if the graph is acyclic.
+        """
+        edges = {id: task.after for id, task in self._tasks.items()}
+        gray, black = 1, 2
+        color: dict[str, int] = {}
+        stack: list[str] = []
+
+        def visit(node: str) -> list[str] | None:
+            color[node] = gray
+            stack.append(node)
+            for nxt in edges.get(node, ()):
+                nxt_color = color.get(nxt)
+                if nxt_color == black:
+                    continue
+
+                if nxt_color == gray:
+                    return stack[stack.index(nxt):] + [nxt]
+
+                if (found := visit(nxt)) is not None:
+                    return found
+
+            stack.pop()
+            color[node] = black
+            return None
+
+        for node in edges:
+            if color.get(node) is not None:
+                continue
+            if (cycle := visit(node)) is not None:
+                return cycle
+
+        return None
+
 
 class Board:
     """Kanban board: owned sections indexed by casefolded title.

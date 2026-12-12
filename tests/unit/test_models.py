@@ -171,3 +171,67 @@ def test_section_order_by_after_ignores_unknown_ids():
     section.order_by_after()
 
     assert [t.id for t in section.tasks.values()] == ["T1", "T2"]
+
+
+def test_section_find_cycle_empty_section_has_no_cycle():
+    # GIVEN a section without tasks
+    section = models.Section("todo")
+
+    # WHEN I look for a cycle
+    # THEN there is none
+    assert section._find_cycle() is None
+
+
+def test_section_find_cycle_acyclic_tasks_have_no_cycle():
+    # GIVEN a chain (T1->T2->T3) and a diamond (T4->T5,T6->T7), both acyclic
+    section = models.Section("todo", [
+        models.Task(id="T1", goal="a", after=["T2"]),
+        models.Task(id="T2", goal="b", after=["T3"]),
+        models.Task(id="T3", goal="c"),
+        models.Task(id="T4", goal="d", after=["T5", "T6"]),
+        models.Task(id="T5", goal="e", after=["T7"]),
+        models.Task(id="T6", goal="f", after=["T7"]),
+        models.Task(id="T7", goal="g"),
+    ])
+
+    # WHEN I look for a cycle
+    # THEN there is none
+    assert section._find_cycle() is None
+
+
+def test_section_find_cycle_detects_self_loop():
+    # GIVEN a task that depends on itself
+    section = models.Section("todo", [models.Task(id="T1", goal="a", after=["T1"])])
+
+    # WHEN I look for a cycle
+    # THEN the self-loop is reported
+    assert section._find_cycle() == ["t1", "t1"]
+
+
+def test_section_find_cycle_detects_two_task_cycle():
+    # GIVEN T1 and T2 depending on each other
+    section = models.Section("todo", [
+        models.Task(id="T1", goal="a", after=["T2"]),
+        models.Task(id="T2", goal="b", after=["T1"]),
+    ])
+
+    # WHEN I look for a cycle
+    # THEN the loop is reported, closed (first id repeated at the end)
+    assert section._find_cycle() == ["t1", "t2", "t1"]
+
+
+def test_section_find_cycle_detects_cycle_hidden_among_other_tasks():
+    # GIVEN a mostly acyclic section with one 3-cycle among it
+    section = models.Section("todo", [
+        models.Task(id="T1", goal="a", after=["T2"]),
+        models.Task(id="T2", goal="b", after=["T3"]),
+        models.Task(id="T3", goal="c", after=["T1"]),  # cycle t1 -> t2 -> t3 -> t1
+        models.Task(id="T4", goal="d", after=["T1"]),
+        models.Task(id="T5", goal="e"),
+    ])
+
+    # WHEN I look for a cycle
+    # THEN it is found
+    cycle = section._find_cycle()
+
+    assert cycle is not None and cycle[0] == cycle[-1] and set(cycle) == {"t1", "t2", "t3"}
