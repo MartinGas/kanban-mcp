@@ -29,9 +29,8 @@ def move_task(config: models.Config, board: models.Board, id: str, target: str) 
     target_key = config.canonize(target)
     if target_key is None:
         raise ValueError(f"unknown target section: {target!r}")
-    source = next((s for s in board.sections.values() if s.task(id) is not None), None)
-    if source is None:
-        raise ValueError(f"unknown task: {id!r}")
+
+    source, _ = board.lookup(id)
     if not config.can_move(source.title, target_key):
         raise ValueError(
             f"cannot move task {id!r} from section {source.title!r} to section {target_key!r}: "
@@ -70,9 +69,9 @@ def insert_task(
     Raises:
         ValueError: If no task with a dependency id exists on the board.
     """
+    # resolve all dependency ids first: a failing lookup must not leave a mutated board
     for dep in is_after + is_before:
-        if not any(s.task(dep) is not None for s in board.sections.values()):
-            raise ValueError(f"unknown dependency id: {dep!r} (no such task on the board)")
+        board.lookup(dep)
 
     section = board.get_or_create(config.todo_section)
     task = models.Task(id=f"T{board.next_id}", goal=goal, after=is_after)
@@ -80,9 +79,7 @@ def insert_task(
     section.add(task)
 
     for dep in is_before:
-        target_section = next(s for s in board.sections.values() if s.task(dep) is not None)
-        target = target_section.task(dep)
-        assert target is not None
+        _, target = board.lookup(dep)
         target.after.append(task.id.casefold())
 
     section.order_by_after()
@@ -118,10 +115,7 @@ def split_task(config: models.Config, board: models.Board, id: str, goals: list[
     if len(goals) == 0:
         raise ValueError(f"cannot split task {id!r} into zero tasks: goals must be non-empty")
 
-    source = next((s for s in board.sections.values() if s.task(id) is not None), None)
-    if source is None:
-        raise ValueError(f"unknown task: {id!r}")
-
+    source, _ = board.lookup(id)
     if not config.can_move(source.title, config.rejected_section):
         raise ValueError(
             f"cannot split task {id!r} from section {source.title!r}: "

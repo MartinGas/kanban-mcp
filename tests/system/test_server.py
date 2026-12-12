@@ -239,8 +239,8 @@ def test_insert_with_unknown_dependency_errors_and_leaves_file_untouched(tmp_pat
             await client.call_tool("insert_task", {"board_path": str(path), "goal": "ship it", **relation})
 
     # THEN I get a helpful error for both relations and the board file is untouched
-    with pytest.raises(Exception, match="unknown dependency id: 'T99'"):
+    with pytest.raises(Exception, match="unknown task: 'T99'"):
         asyncio.run(run({"is_after": ["T99"]}))
-    with pytest.raises(Exception, match="unknown dependency id: 'T99'"):
+    with pytest.raises(Exception, match="unknown task: 'T99'"):
         asyncio.run(run({"is_before": ["T99"]}))
     assert path.read_text() == "## TODO\n- T1: write parser\n"

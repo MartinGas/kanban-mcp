@@ -93,6 +93,25 @@ def test_board_find_task_returns_none_for_unknown_id():
     assert board.find_task("T99") is None
 
 
+def test_board_lookup_returns_section_and_task():
+    # GIVEN a board with T1 in todo
+    t1 = models.Task(id="T1", goal="x")
+    board = models.Board(sections=[models.Section("todo", [t1])])
+
+    # WHEN I look up an existing task
+    # THEN I get its section and the task
+    assert board.lookup("t1") == (board.section("todo"), t1)
+
+
+def test_board_lookup_raises_for_unknown_id():
+    # GIVEN an empty board
+    board = models.Board()
+
+    # WHEN I look up a task that doesn't exist
+    # THEN I get a helpful error
+    with pytest.raises(ValueError, match="unknown task: 'T99'"):
+        board.lookup("T99")
+
 def test_config_happy_path_casefolds_fixed_section_names():
     config = models.Config(
         sections=frozenset({"TODO", "Rejected", "done"}),

@@ -246,6 +246,23 @@ class Board:
                 return section, task
         return None
 
+    def lookup(self, id: str) -> tuple[Section, Task]:
+        """Look up a task by id across all sections, expecting it to exist.
+
+        Args:
+            id: Task id (case-insensitive).
+
+        Returns:
+            The (section, task) pair of the task with that id.
+
+        Raises:
+            ValueError: If no task with that id exists on the board.
+        """
+        found = self.find_task(id)
+        if found is None:
+            raise ValueError(f"unknown task: {id!r}")
+        return found
+
     def append(self, title: str) -> Section:
         """Insert a new section with the given title.
 

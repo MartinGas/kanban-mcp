@@ -13,9 +13,9 @@
 - T14: use task number to make task order total
 ## refined
 ## in progress
-- T15: simplify access for arbitrary task on board to eliminate search for the right task.
 ## done
 - T8: introduce ty to improve typing
 - T7: introduce linter to avoid code smells
 - T6: implement task splitting
 - T5: add dependencies to kanban to show "free" tasks before dependent tasks
+- T15: simplify access for arbitrary task on board to eliminate search for the right task.

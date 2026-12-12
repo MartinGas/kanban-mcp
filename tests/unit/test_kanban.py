@@ -192,7 +192,7 @@ def test_insert_task_unknown_dependency_id_raises_and_leaves_board_untouched():
     t1 = models.Task(id="T1", goal="write parser")
     board = models.Board(sections=[models.Section("todo", [t1])])
 
-    with pytest.raises(ValueError, match="unknown dependency id: 'T99'"):
+    with pytest.raises(ValueError, match="unknown task: 'T99'"):
         kanban.insert_task(CONFIG, board, "ship it", is_after=["T99"], is_before=[])
 
     assert grouping(board) == {"todo": {"T1"}}
@@ -238,7 +238,7 @@ def test_insert_task_unknown_before_id_raises_and_leaves_board_untouched():
     board = models.Board(sections=[models.Section("todo", [t1])])
 
     # WHEN I insert a task preceding a task that doesn't exist
-    with pytest.raises(ValueError, match="unknown dependency id: 'T99'"):
+    with pytest.raises(ValueError, match="unknown task: 'T99'"):
         kanban.insert_task(CONFIG, board, "plan epic", is_after=[], is_before=["T99"])
 
     # THEN the board and id counter are untouched
