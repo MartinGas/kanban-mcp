@@ -188,6 +188,36 @@ def test_insert_task_with_is_after_sorts_as_expected():
     assert [t.id for t in todo.tasks.values()] == ["T1", "T2", "T3"]
 
 
+def test_insert_task_rejects_cycle_closing_insert():
+    # GIVEN T2 depends on T1 in todo
+    t1 = models.Task(id="T1", goal="a")
+    t2 = models.Task(id="T2", goal="b", after=["T1"])
+    board = models.Board(sections=[models.Section("todo", [t1, t2])])
+    board.next_id = 3
+
+    # WHEN I insert a task after T2 but before T1 (closing a cycle)
+    # THEN I get a helpful error (the in-memory board may be mutated; the server won't write it)
+    with pytest.raises(ValueError, match="dependency cycle detected"):
+        kanban.insert_task(CONFIG, board, "ship it", is_after=["T2"], is_before=["T1"])
+
+
+def test_insert_task_allows_non_closing_before_and_after():
+    # GIVEN T1 in todo
+    t1 = models.Task(id="T1", goal="a")
+    board = models.Board(sections=[models.Section("todo", [t1])])
+    board.next_id = 2
+
+    # WHEN I insert before T1 with a dependency on a task in another section (no cycle possible)
+    board.get_or_create("done").add(models.Task(id="T0", goal="init"))
+    new_id = kanban.insert_task(CONFIG, board, "ship it", is_after=["T0"], is_before=["T1"])
+
+    # THEN the insert succeeds
+    assert new_id == "T2"
+    todo = board.section("todo")
+    assert todo is not None
+    assert [t.id for t in todo.tasks.values()] == ["T2", "T1"]
+
+
 def test_insert_task_unknown_dependency_id_raises_and_leaves_board_untouched():
     t1 = models.Task(id="T1", goal="write parser")
     board = models.Board(sections=[models.Section("todo", [t1])])

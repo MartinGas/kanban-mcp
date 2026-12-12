@@ -244,3 +244,22 @@ def test_insert_with_unknown_dependency_errors_and_leaves_file_untouched(tmp_pat
     with pytest.raises(Exception, match="unknown task: 'T99'"):
         asyncio.run(run({"is_before": ["T99"]}))
     assert path.read_text() == "## TODO\n- T1: write parser\n"
+
+
+def test_insert_with_cycle_closing_dependency_errors_and_leaves_file_untouched(tmp_path: pathlib.Path):
+    # GIVEN a pre-existing board where T2 depends on T1
+    path = tmp_path / "kanban.md"
+    path.write_text("## TODO\n- T1: write parser\n- T2: wire server ?T1\n")
+
+    # WHEN I insert a task after T2 but before T1, closing a cycle
+    async def run():
+        async with Client(server.mcp) as client:
+            await client.call_tool(
+                "insert_task",
+                {"board_path": str(path), "goal": "ship it", "is_after": ["T2"], "is_before": ["T1"]},
+            )
+
+    # THEN I get a cycle error and the board file is untouched despite the in-memory mutation
+    with pytest.raises(Exception, match="dependency cycle detected"):
+        asyncio.run(run())
+    assert path.read_text() == "## TODO\n- T1: write parser\n- T2: wire server ?T1\n"

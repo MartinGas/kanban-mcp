@@ -67,7 +67,8 @@ def insert_task(
         The id assigned to the new task, e.g. 'T7'.
 
     Raises:
-        ValueError: If no task with a dependency id exists on the board.
+        ValueError: If no task with a dependency id exists on the board, or
+            the dependencies would close a cycle.
     """
     # resolve all dependency ids first: a failing lookup must not leave a mutated board
     for dep in is_after + is_before:
@@ -81,6 +82,10 @@ def insert_task(
     for dep in is_before:
         _, target = board.lookup(dep)
         target.after.append(task.id.casefold())
+
+    # the in-memory board may now hold a cycle; raising here keeps the server from writing it
+    if (cycle := section._find_cycle()) is not None:
+        raise ValueError(f"dependency cycle detected: {' -> '.join(cycle)}")
 
     section.order_by_after()
     return task.id

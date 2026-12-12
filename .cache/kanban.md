@@ -11,7 +11,6 @@
 - T14: use task number to make task order total
 ## refined
 ## in progress
-- T12: check for DAG invariant before adding a task
 ## done
 - T8: introduce ty to improve typing
 - T7: introduce linter to avoid code smells
@@ -19,3 +18,4 @@
 - T5: add dependencies to kanban to show "free" tasks before dependent tasks
 - T15: simplify access for arbitrary task on board to eliminate search for the right task.
 - T11: simplify section access on Board. We got: `sections` and `section` as well as `append` and `get_or_create` doing the same thing.
+- T12: check for DAG invariant before adding a task
