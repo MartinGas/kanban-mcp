@@ -232,6 +232,20 @@ class Board:
         """
         return self._sections.get(title.casefold())
 
+    def find_task(self, id: str) -> tuple[Section, Task] | None:
+        """Look up a task by id across all sections.
+
+        Args:
+            id: Task id (case-insensitive).
+
+        Returns:
+            The (section, task) pair of the task with that id, or None if absent.
+        """
+        for section in self._sections.values():
+            if (task := section.task(id)) is not None:
+                return section, task
+        return None
+
     def append(self, title: str) -> Section:
         """Insert a new section with the given title.
 
