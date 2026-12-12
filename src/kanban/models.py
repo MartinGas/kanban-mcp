@@ -216,8 +216,7 @@ class Board:
         """Sections by casefolded title.
 
         Returns:
-            Read-only mapping of casefolded title to Section; mutate the
-            board via append.
+            Read-only mapping of casefolded title to Section.
         """
         return self._sections
 
@@ -263,28 +262,8 @@ class Board:
             raise ValueError(f"unknown task: {id!r}")
         return found
 
-    def append(self, title: str) -> Section:
-        """Insert a new section with the given title.
-
-        Args:
-            title: Section title; stored casefolded.
-
-        Returns:
-            The newly created section.
-
-        Raises:
-            ValueError: If a section with that title already exists.
-        """
-        key = title.casefold()
-        if key in self._sections:
-            raise ValueError(f"Tried to insert duplicate section {title}. Sections must be unique.")
-        section = Section(key)
-        self._sections[key] = section
-        return section
-
     def get_or_create(self, title: str) -> Section:
-        """Look up a section by title, creating it if absent.
-
+        """Obtain section by title, creating it if absent.
         Args:
             title: Section title (case-insensitive).
 
@@ -294,5 +273,6 @@ class Board:
         key = title.casefold()
         section = self._sections.get(key)
         if section is None:
-            section = self.append(key)
+            section = Section(key)
+            self._sections[key] = section
         return section

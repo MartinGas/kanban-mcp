@@ -103,7 +103,7 @@ def _parse_markdown(lines: Iterable[str], config: models.Config) -> models.Board
         if match := SECTION_RE.match(line):
             title = match.group("title").strip()
             if title := config.canonize(title):
-                current = board.append(title)
+                current = board.get_or_create(title)
             else:
                 current = None
         elif current is not None and (task := _parse_task(line)):

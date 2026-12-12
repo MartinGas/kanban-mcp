@@ -7,7 +7,6 @@
 - T4: add preconditions to allow move of items on Kanban that require changes to spec file
 - T9: revisit read-modify-write locking on kanban.md (adr D9): add filelock guard in io.py or drop the unused filelock dependency
 - T10: strengthen public interface in io.py/test_io.py and organize files to support it.
-- T11: simplify section access on Board. We got: `sections` and `section` as well as `append` and `get_or_create` doing the same thing.
 - T12: check for DAG invariant before adding a task
 - T13: add optional task number field to tasks whose identifier follows the standard convention to auto-init the board counter to the greatest ID.
 - T14: use task number to make task order total
@@ -19,3 +18,4 @@
 - T6: implement task splitting
 - T5: add dependencies to kanban to show "free" tasks before dependent tasks
 - T15: simplify access for arbitrary task on board to eliminate search for the right task.
+- T11: simplify section access on Board. We got: `sections` and `section` as well as `append` and `get_or_create` doing the same thing.

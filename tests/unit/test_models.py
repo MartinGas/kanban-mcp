@@ -5,23 +5,6 @@ import pytest
 from kanban import models
 
 
-def test_board_append_inserts_new_section():
-    board = models.Board()
-    section = board.append("todo")
-
-    assert section.title == "todo"
-    assert section.tasks == {}
-    assert board.sections == {"todo": section}
-
-
-def test_board_append_duplicate_raises_value_error():
-    board = models.Board()
-    board.append("todo")
-
-    with pytest.raises(ValueError):
-        board.append("todo")
-
-
 def test_section_task_lookup_is_case_insensitive():
     section = models.Section("todo", [models.Task(id="T1", goal="x")])
 
@@ -58,15 +41,21 @@ def test_section_pop_task_removes_task():
 
 
 def test_board_get_or_create_returns_existing_section():
+    # GIVEN a board with a todo section
     board = models.Board()
-    board.append("todo")
+    board.get_or_create("todo")
 
+    # WHEN I get_or_create the same section, any case
+    # THEN I get the existing section back
     assert board.get_or_create("TODO") is board.section("todo")
 
 
 def test_board_get_or_create_creates_missing_section():
+    # GIVEN an empty board
     board = models.Board()
 
+    # WHEN I get_or_create a missing section
+    # THEN it is created and registered casefolded
     section = board.get_or_create("Rejected")
 
     assert section.title == "rejected"
