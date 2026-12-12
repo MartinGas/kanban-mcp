@@ -73,6 +73,26 @@ def test_board_get_or_create_creates_missing_section():
     assert board.section("rejected") is section
 
 
+def test_board_find_task_returns_section_and_task_case_insensitively():
+    # GIVEN a board with tasks in two sections
+    t1 = models.Task(id="T1", goal="x")
+    t2 = models.Task(id="T2", goal="y")
+    board = models.Board(sections=[models.Section("todo", [t1]), models.Section("done", [t2])])
+
+    # WHEN I look up a task by id
+    # THEN I get its section and the task
+    assert board.find_task("T2") == (board.section("done"), t2)
+
+
+def test_board_find_task_returns_none_for_unknown_id():
+    # GIVEN a board with T1 in todo
+    board = models.Board(sections=[models.Section("todo", [models.Task(id="T1", goal="x")])])
+
+    # WHEN I look up a task that doesn't exist
+    # THEN I get None
+    assert board.find_task("T99") is None
+
+
 def test_config_happy_path_casefolds_fixed_section_names():
     config = models.Config(
         sections=frozenset({"TODO", "Rejected", "done"}),
