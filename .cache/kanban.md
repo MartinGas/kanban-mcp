@@ -5,11 +5,11 @@
 - T2: create MD for detailed spec if TODO item was created manually
 - T3: manage spec files through structured interface to create consistent spec format
 - T4: add preconditions to allow move of items on Kanban that require changes to spec file
-- T9: revisit read-modify-write locking on kanban.md (adr D9): add filelock guard in io.py or drop the unused filelock dependency
 - T10: strengthen public interface in io.py/test_io.py and organize files to support it.
 - T13: add optional task number field to tasks whose identifier follows the standard convention to auto-init the board counter to the greatest ID.
 - T14: use task number to make task order total
 ## refined
+- T9: revisit read-modify-write locking on kanban.md (adr D9): add filelock guard in io.py or drop the unused filelock dependency
 ## in progress
 ## done
 - T8: introduce ty to improve typing

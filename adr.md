@@ -47,8 +47,11 @@ may want to add/change backends.
 ### D8 — Board + task-file writes are two atomic writes, not one transaction
 Accepted for now.
 
-### D9 — Race conditions are not handled for now (no locking around read-modify-write; supersedes the filelock part of D7)
-Single-user local files for now; revisit if concurrent access appears.
+### D9 — Tool calls are serialized per board via a sidecar lock file (supersedes the filelock part of D7)
+Every mutating MCP call locks the markdown file it operates on for the entire duration of the tool call via a sidecar file.
+This ensures that the state in main memory remains in sync with the state of the file system.
+Assumptions: local processes only, direct access to the local file system — no NFS or
+network shares, where filelock guarantees do not hold.
 
 ### D10 — No sub-tasks
 If a task is too big it must be split into smaller tasks. To group tasks, create a new board (see D2).
