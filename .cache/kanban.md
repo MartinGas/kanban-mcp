@@ -9,8 +9,8 @@
 - T13: add optional task number field to tasks whose identifier follows the standard convention to auto-init the board counter to the greatest ID.
 - T14: use task number to make task order total
 ## refined
-- T9: revisit read-modify-write locking on kanban.md (adr D9): add filelock guard in io.py or drop the unused filelock dependency
 ## in progress
+- T9: revisit read-modify-write locking on kanban.md (adr D9): add filelock guard in io.py or drop the unused filelock dependency
 ## done
 - T8: introduce ty to improve typing
 - T7: introduce linter to avoid code smells

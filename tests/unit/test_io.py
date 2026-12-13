@@ -2,6 +2,7 @@
 
 import pathlib
 
+import filelock
 import pytest
 
 from kanban import io, models
@@ -14,6 +15,87 @@ CONFIG = models.Config(
 
 def grouping(board: models.Board) -> dict[str, set[str]]:
     return {title: {t.id for t in s.tasks.values()} for title, s in board.sections.items()}
+
+
+def test_read_board_loads_existing_board(tmp_path: pathlib.Path):
+    # GIVEN a board file with tasks in two sections
+    (tmp_path / "kanban.md").write_text("## TODO\n- T1: a\n- T2: b ?T1\n\n## Done\n- T0: init\n")
+
+    # WHEN I read the board
+    board = io.read_board(tmp_path, CONFIG)
+
+    # THEN I get the parsed sections, tasks, and dependencies
+    assert grouping(board) == {"todo": {"T1", "T2"}, "done": {"T0"}}
+    assert board.lookup("T2")[1].after == ["t1"]
+    assert board.lookup("T1")[1].after == []
+
+
+def test_read_board_rejects_invalid_path(tmp_path: pathlib.Path):
+    # GIVEN a path that is neither a directory nor a .md file
+    # WHEN I read the board
+    # THEN I get a helpful error
+    with pytest.raises(ValueError, match="epic directory or a .md file"):
+        io.read_board(tmp_path / "epic", CONFIG)
+
+
+def test_read_board_fails_when_board_is_locked(tmp_path: pathlib.Path):
+    # GIVEN a board file and its sidecar lock held by someone else
+    (tmp_path / "kanban.md").write_text("## TODO\n- T1: a\n")
+    lock = filelock.FileLock(tmp_path / "kanban.md.lock")
+    lock.acquire()
+
+    # WHEN I read the board
+    # THEN I get a lock error
+    try:
+        with pytest.raises(ValueError, match="locked"):
+            io.read_board(tmp_path, CONFIG)
+    finally:
+        lock.release()
+
+
+def test_acquire_board_writes_board_on_clean_exit(tmp_path: pathlib.Path):
+    # GIVEN a board file with one task
+    board_file = tmp_path / "kanban.md"
+    board_file.write_text("## TODO\n- T1: a\n")
+
+    # WHEN I mutate the board inside the edit block
+    with io.acquire_board(tmp_path, CONFIG) as board:
+        todo = board.get_or_create("todo")
+        todo.add(models.Task(id="T2", goal="b"))
+
+    # THEN the change is persisted on clean exit
+    assert board_file.read_text() == "## TODO\n- T1: a\n- T2: b\n"
+
+
+def test_acquire_board_does_not_write_on_exception(tmp_path: pathlib.Path):
+    # GIVEN a board file with one task
+    board_file = tmp_path / "kanban.md"
+    board_file.write_text("## TODO\n- T1: a\n")
+
+    # WHEN the edit block raises after mutating the board
+    with pytest.raises(RuntimeError, match="boom"), io.acquire_board(tmp_path, CONFIG) as board:
+        board.get_or_create("todo").add(models.Task(id="T2", goal="b"))
+        raise RuntimeError("boom")
+
+    # THEN the file on disk is unchanged
+    assert board_file.read_text() == "## TODO\n- T1: a\n"
+
+
+def test_acquire_board_fails_when_board_is_locked(tmp_path: pathlib.Path):
+    # GIVEN a board file and its sidecar lock held by someone else
+    board_file = tmp_path / "kanban.md"
+    board_file.write_text("## TODO\n- T1: a\n")
+    lock = filelock.FileLock(tmp_path / "kanban.md.lock")
+    lock.acquire()
+
+    # WHEN I open an edit block
+    # THEN I get a lock error and the file is unchanged
+    try:
+        with pytest.raises(ValueError, match="locked"), io.acquire_board(tmp_path, CONFIG):
+            pass
+    finally:
+        lock.release()
+    assert board_file.read_text() == "## TODO\n- T1: a\n"
 
 
 def test_resolve_board_path_accepts_board_file(tmp_path: pathlib.Path):
@@ -156,9 +238,11 @@ def test_load_board_trailing_word_after_question_is_a_dependency_marker(tmp_path
 
 
 def test_write_board_accepts_epic_directory(tmp_path: pathlib.Path):
-    board = models.Board(sections=[
-        models.Section("todo", [models.Task(id="T1", goal="a")]),
-    ])
+    board = models.Board(
+        sections=[
+            models.Section("todo", [models.Task(id="T1", goal="a")]),
+        ]
+    )
 
     io.write_board(tmp_path, board)
 
@@ -167,9 +251,11 @@ def test_write_board_accepts_epic_directory(tmp_path: pathlib.Path):
 
 def test_write_board_md_path_in_missing_directory_creates_dirs(tmp_path: pathlib.Path):
     target = tmp_path / "nope" / "kanban.md"
-    board = models.Board(sections=[
-        models.Section("todo", [models.Task(id="T1", goal="a")]),
-    ])
+    board = models.Board(
+        sections=[
+            models.Section("todo", [models.Task(id="T1", goal="a")]),
+        ]
+    )
 
     io.write_board(target, board)
 
@@ -177,13 +263,18 @@ def test_write_board_md_path_in_missing_directory_creates_dirs(tmp_path: pathlib
 
 
 def test_write_board_renders_dependency_marker_compactly(tmp_path: pathlib.Path):
-    board = models.Board(sections=[
-        models.Section("todo", [
-            models.Task(id="T1", goal="a"),
-            models.Task(id="T3", goal="c"),
-            models.Task(id="T2", goal="wire server", after=["T1", "T3"]),
-        ]),
-    ])
+    board = models.Board(
+        sections=[
+            models.Section(
+                "todo",
+                [
+                    models.Task(id="T1", goal="a"),
+                    models.Task(id="T3", goal="c"),
+                    models.Task(id="T2", goal="wire server", after=["T1", "T3"]),
+                ],
+            ),
+        ]
+    )
 
     io.write_board(tmp_path / "kanban.md", board)
 
@@ -191,12 +282,17 @@ def test_write_board_renders_dependency_marker_compactly(tmp_path: pathlib.Path)
 
 
 def test_write_board_writes_tasks_in_section_order(tmp_path: pathlib.Path):
-    board = models.Board(sections=[
-        models.Section("todo", [
-            models.Task(id="T1", goal="write parser"),
-            models.Task(id="T2", goal="wire server", after=["T1"]),
-        ]),
-    ])
+    board = models.Board(
+        sections=[
+            models.Section(
+                "todo",
+                [
+                    models.Task(id="T1", goal="write parser"),
+                    models.Task(id="T2", goal="wire server", after=["T1"]),
+                ],
+            ),
+        ]
+    )
 
     io.write_board(tmp_path / "kanban.md", board)
 
@@ -251,10 +347,12 @@ def test_parse_markdown_ignores_tasks_under_non_owned_section():
 
 def test_merge_appends_board_sections_missing_from_file():
     lines = ["## todo\n", "- T1: x\n"]
-    board = models.Board(sections=[
-        models.Section("todo", [models.Task(id="T1", goal="x")]),
-        models.Section("done", [models.Task(id="T1", goal="x")]),
-    ])
+    board = models.Board(
+        sections=[
+            models.Section("todo", [models.Task(id="T1", goal="x")]),
+            models.Section("done", [models.Task(id="T1", goal="x")]),
+        ]
+    )
 
     assert "".join(io._merged_lines(lines, board)) == "## todo\n- T1: x\n## done\n- T1: x\n"
 
@@ -263,13 +361,18 @@ def test_merge_preserves_unmanaged_content_and_overlays_owned():
     lines = [
         "# Epic\n",
         "\n",
-        "## TODO\n", "- T1: old\n",
-        "## Info\n", "some prose\n", "- note: not owned\n",
+        "## TODO\n",
+        "- T1: old\n",
+        "## Info\n",
+        "some prose\n",
+        "- note: not owned\n",
         "\n",
     ]
-    board = models.Board(sections=[
-        models.Section("todo", [models.Task(id="T1", goal="new"), models.Task(id="T2", goal="added")]),
-    ])
+    board = models.Board(
+        sections=[
+            models.Section("todo", [models.Task(id="T1", goal="new"), models.Task(id="T2", goal="added")]),
+        ]
+    )
 
     assert "".join(io._merged_lines(lines, board)) == (
         "# Epic\n\n## todo\n- T1: new\n- T2: added\n## Info\nsome prose\n- note: not owned\n\n"
