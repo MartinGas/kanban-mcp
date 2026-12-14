@@ -54,7 +54,13 @@ class BoardSession:
             path: Epic directory or path to the kanban.md file.
             config: Configuration for the board.
         """
-        self._board_file = resolve_board_path(path)
+        if path.is_dir():
+            self._board_file = path / BOARD_FILENAME
+        elif path.suffix == ".md":
+            self._board_file = path
+        else:
+            raise ValueError(f"board path must be an epic directory or a .md file: {path}")
+
         self._config = config
         self._lock = filelock.FileLock(
             self._board_file.with_name(self._board_file.name + ".lock"), timeout=self.LOCK_TIMEOUT_SECONDS
@@ -76,11 +82,48 @@ class BoardSession:
         except filelock.Timeout:
             raise ValueError(f"board is locked by another process: {self._board_file}") from None
         try:
-            self._board = load_board(self._board_file, self._config)
+            self._board = self._load()
         except BaseException:
             self._lock.release()
             raise
         return self._board
+
+    def _load(self) -> models.Board:
+        """Load the board file into a Board (owned sections only).
+
+        Returns:
+            The parsed board; an empty board if the file does not exist.
+
+        Raises:
+            ValueError: If the existing file has no TODO section (not a board).
+        """
+        if not self._board_file.exists():
+            return models.Board()
+        with self._board_file.open() as file:
+            board = _parse_markdown(file.readlines(), self._config)
+        todo_key = self._config.canonize("todo")
+        if todo_key is not None and board.section(todo_key) is None:
+            raise ValueError(f"not a kanban board (no TODO section): {self._board_file}")
+        return board
+
+    def _write(self) -> None:
+        """Write the board file atomically (called on clean exit, under lock).
+
+        Re-reads the file immediately before writing and streams the merge
+        (owned sections overlaid from the board, un-managed content verbatim)
+        into a tmp file, then atomic os.replace. Creates the file (and parent
+        directories) if it does not exist yet.
+        """
+        board = self._board
+        assert board is not None
+        path = self._board_file
+        tmp = path.with_name(path.name + ".tmp")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        lines = path.read_text(encoding="utf-8").splitlines(keepends=True) if path.exists() else []
+        with tmp.open("w", encoding="utf-8") as dst:
+            for line in _merged_lines(lines, board):
+                dst.write(line)
+        os.replace(tmp, path)
 
     def __exit__(
         self,
@@ -90,65 +133,10 @@ class BoardSession:
     ) -> bool:
         try:
             if exc_type is None and self._board is not None:
-                write_board(self._board_file, self._board)
+                self._write()
         finally:
             self._lock.release()
         return False
-
-
-def resolve_board_path(path: pathlib.Path) -> pathlib.Path:
-    """Resolve a board location to its kanban.md file (ADR D2).
-
-    Args:
-        path: Epic directory or a direct path to a `.md` board file.
-
-    Returns:
-        `<dir>/kanban.md` for directories, else `path` unchanged.
-
-    Raises:
-        ValueError: If `path` is neither an existing directory nor a `.md`
-            file — arbitrary files are never treated as boards.
-    """
-    if path.is_dir():
-        return path / BOARD_FILENAME
-    if path.suffix == ".md":
-        return path
-    raise ValueError(f"board path must be an epic directory or a .md file: {path}")
-
-
-def load_board(path: pathlib.Path, config: models.Config) -> models.Board:
-    """Load a board file into a Board (owned sections only).
-
-    Args:
-        path: Epic directory or path to the kanban.md file.
-        config: Owned sections; everything else in the file is ignored.
-
-    Returns:
-        The board initialized with the parsed state; an empty board if the
-        file does not exist.
-
-    Raises:
-        ValueError: If the path resolves to neither a directory nor a `.md`
-            file, or the existing file has no TODO section (not a board).
-    """
-    path = resolve_board_path(path)
-    if not path.exists():
-        return models.Board()
-    with path.open() as file:
-        board = _parse_markdown(file.readlines(), config)
-    todo_key = config.canonize("todo")
-    if todo_key is not None and board.section(todo_key) is None:
-        raise ValueError(f"not a kanban board (no TODO section): {path}")
-
-    # Remove unknown ids to sort sections
-    known_ids = {t.id.casefold() for s in board.sections.values() for t in s.tasks.values()}
-    for section in board.sections.values():
-        for task in section.tasks.values():
-            task.after = [d for d in task.after if d in known_ids]
-
-        section.order_by_after()
-
-    return board
 
 
 def _parse_markdown(lines: Iterable[str], config: models.Config) -> models.Board:
@@ -175,6 +163,14 @@ def _parse_markdown(lines: Iterable[str], config: models.Config) -> models.Board
             current.add(task)
 
     board.next_id = _determine_next_id(board)
+
+    # Drop unknown dependency ids and restore dependency order
+    known_ids = {t.id.casefold() for s in board.sections.values() for t in s.tasks.values()}
+    for section in board.sections.values():
+        for task in section.tasks.values():
+            task.after = [d for d in task.after if d in known_ids]
+
+        section.order_by_after()
 
     return board
 
@@ -271,25 +267,3 @@ def _merged_lines(lines: Iterable[str], board: models.Board) -> Iterable[str]:
     for key in board.sections:
         if key not in seen:
             yield from render(key)
-
-
-def write_board(path: pathlib.Path, board: models.Board) -> None:
-    """Write a board file atomically.
-
-    Re-reads the file immediately before writing and streams the merge (owned
-    sections overlaid from the board, un-managed content verbatim) into a tmp
-    file, then atomic os.replace. No locking (ADR D9). Creates the file (and
-    parent directories) if it does not exist yet.
-
-    Args:
-        path: Epic directory or path to the kanban.md file.
-        board: Board state to write.
-    """
-    path = resolve_board_path(path)
-    tmp = path.with_name(path.name + ".tmp")
-    path.parent.mkdir(parents=True, exist_ok=True)
-    lines = path.read_text(encoding="utf-8").splitlines(keepends=True) if path.exists() else []
-    with tmp.open("w", encoding="utf-8") as dst:
-        for line in _merged_lines(lines, board):
-            dst.write(line)
-    os.replace(tmp, path)
