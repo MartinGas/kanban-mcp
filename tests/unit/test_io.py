@@ -90,17 +90,6 @@ def test_enter_fails_when_board_locked(tmp_path: pathlib.Path):
         lock.release()
 
 
-def test_enter_rejects_md_file_without_todo_section(tmp_path: pathlib.Path):
-    # GIVEN an existing .md file without a TODO section
-    board_file = tmp_path / "notes.md"
-    board_file.write_text("# Notes\n\n## Done\n- T1: x\n")
-
-    # WHEN I enter a session
-    # THEN I get a helpful error
-    with pytest.raises(ValueError, match="no TODO section"):
-        io.BoardSession(board_file, CONFIG).__enter__()
-
-
 def test_exit_persists_mutations(tmp_path: pathlib.Path):
     # GIVEN a board with two tasks
     board_file = tmp_path / "kanban.md"

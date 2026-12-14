@@ -28,6 +28,7 @@
 
 ## Guardrails
 - Always communicate concisely and directly
+- Always analyze decisions dialectically to clear up blind spots so the dev has all info to make the best decision.
 - Always think within context before you act. If context is missing, ask for it.
 - Always reason backwards from goals, weigh tradeoffs between goal and competing concerns
 - Always document purpose, args, return values, pre/post conditions, no fluff

@@ -19,7 +19,7 @@ The caller specifies where the board lives (`board` arg = epic dir or `.md` path
 the board file is `kanban.md` inside it, unless the caller provides a file. For explicitly passed files we 
 need to introduce some safeguards:
 - only allow .md files
-- if the file exists, there needs to be at least a TODO section
+
 Boards stay human-readable and diffable.
 
 ### D3 — API: minimal and ID-centric

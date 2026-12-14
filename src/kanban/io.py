@@ -74,8 +74,7 @@ class BoardSession:
             The parsed board.
 
         Raises:
-            ValueError: If the board is locked by another process or the file
-                is not a board.
+            ValueError: If the board is locked by another process.
         """
         try:
             self._lock.acquire()
@@ -92,19 +91,13 @@ class BoardSession:
         """Load the board file into a Board (owned sections only).
 
         Returns:
-            The parsed board; an empty board if the file does not exist.
-
-        Raises:
-            ValueError: If the existing file has no TODO section (not a board).
+            The parsed board; an empty board if the file does not exist or has
+            no owned sections.
         """
         if not self._board_file.exists():
             return models.Board()
         with self._board_file.open() as file:
-            board = _parse_markdown(file.readlines(), self._config)
-        todo_key = self._config.canonize("todo")
-        if todo_key is not None and board.section(todo_key) is None:
-            raise ValueError(f"not a kanban board (no TODO section): {self._board_file}")
-        return board
+            return _parse_markdown(file.readlines(), self._config)
 
     def _write(self) -> None:
         """Write the board file atomically (called on clean exit, under lock).
