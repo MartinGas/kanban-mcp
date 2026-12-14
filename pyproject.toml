@@ -2,6 +2,7 @@
 name = "kanban"
 version = "0.1.0"
 description = "MCP server for SKILL.md-style per-epic kanban boards on disk"
+license = "MIT"
 readme = "README.md"
 authors = [
     { name = "Martin", email = "martin@localhost.localdomain" }
