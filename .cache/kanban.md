@@ -8,6 +8,7 @@
 - T10: strengthen public interface in io.py/test_io.py and organize files to support it.
 - T13: add optional task number field to tasks whose identifier follows the standard convention to auto-init the board counter to the greatest ID.
 - T14: use task number to make task order total
+- T16: optimize BoardSession to write only when the board changed on clean exit (write-by-need), so read-only sessions don't persist ?t9
 ## refined
 ## in progress
 - T9: revisit read-modify-write locking on kanban.md (adr D9): add filelock guard in io.py or drop the unused filelock dependency

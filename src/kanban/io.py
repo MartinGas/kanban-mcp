@@ -16,6 +16,9 @@ import os
 import pathlib
 import re
 from collections.abc import Iterable
+from types import TracebackType
+
+import filelock
 
 from . import models
 
@@ -29,6 +32,68 @@ TASK_RE = re.compile(
 )
 
 BOARD_FILENAME = "kanban.md"
+
+
+class BoardSession:
+    """Context manager for one board session: lock, load, persist on clean exit.
+
+    Abstracts out file handling including locking to prevent race conditions.
+    The board is written back only if the context closes without exception,
+    so a failed edit never touches the file.
+
+    For now: read-only access also writes the file.
+    """
+
+    LOCK_TIMEOUT_SECONDS = 10
+    """Time in seconds after which an error will be raised if the lock isn't acquired."""
+
+    def __init__(self, path: pathlib.Path, config: models.Config) -> None:
+        """Create new session.
+
+        Args:
+            path: Epic directory or path to the kanban.md file.
+            config: Configuration for the board.
+        """
+        self._board_file = resolve_board_path(path)
+        self._config = config
+        self._lock = filelock.FileLock(
+            self._board_file.with_name(self._board_file.name + ".lock"), timeout=self.LOCK_TIMEOUT_SECONDS
+        )
+        self._board: models.Board | None = None
+
+    def __enter__(self) -> models.Board:
+        """Acquire the board's lock and load it.
+
+        Returns:
+            The parsed board.
+
+        Raises:
+            ValueError: If the board is locked by another process or the file
+                is not a board.
+        """
+        try:
+            self._lock.acquire()
+        except filelock.Timeout:
+            raise ValueError(f"board is locked by another process: {self._board_file}") from None
+        try:
+            self._board = load_board(self._board_file, self._config)
+        except BaseException:
+            self._lock.release()
+            raise
+        return self._board
+
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc_val: BaseException | None,
+        exc_tb: TracebackType | None,
+    ) -> bool:
+        try:
+            if exc_type is None and self._board is not None:
+                write_board(self._board_file, self._board)
+        finally:
+            self._lock.release()
+        return False
 
 
 def resolve_board_path(path: pathlib.Path) -> pathlib.Path:

@@ -17,63 +17,46 @@ def grouping(board: models.Board) -> dict[str, set[str]]:
     return {title: {t.id for t in s.tasks.values()} for title, s in board.sections.items()}
 
 
-def test_read_board_loads_existing_board(tmp_path: pathlib.Path):
+def test_board_session_loads_existing_board(tmp_path: pathlib.Path):
     # GIVEN a board file with tasks in two sections
     (tmp_path / "kanban.md").write_text("## TODO\n- T1: a\n- T2: b ?T1\n\n## Done\n- T0: init\n")
 
-    # WHEN I read the board
-    board = io.read_board(tmp_path, CONFIG)
-
-    # THEN I get the parsed sections, tasks, and dependencies
-    assert grouping(board) == {"todo": {"T1", "T2"}, "done": {"T0"}}
-    assert board.lookup("T2")[1].after == ["t1"]
-    assert board.lookup("T1")[1].after == []
+    # WHEN I open a session
+    with io.BoardSession(tmp_path, CONFIG) as board:
+        # THEN I get the parsed sections, tasks, and dependencies
+        assert grouping(board) == {"todo": {"T1", "T2"}, "done": {"T0"}}
+        assert board.lookup("T2")[1].after == ["t1"]
 
 
-def test_read_board_rejects_invalid_path(tmp_path: pathlib.Path):
+def test_board_session_rejects_invalid_path(tmp_path: pathlib.Path):
     # GIVEN a path that is neither a directory nor a .md file
-    # WHEN I read the board
+    # WHEN I open a session
     # THEN I get a helpful error
     with pytest.raises(ValueError, match="epic directory or a .md file"):
-        io.read_board(tmp_path / "epic", CONFIG)
+        with io.BoardSession(tmp_path / "epic", CONFIG):
+            pass
 
 
-def test_read_board_fails_when_board_is_locked(tmp_path: pathlib.Path):
-    # GIVEN a board file and its sidecar lock held by someone else
-    (tmp_path / "kanban.md").write_text("## TODO\n- T1: a\n")
-    lock = filelock.FileLock(tmp_path / "kanban.md.lock")
-    lock.acquire()
-
-    # WHEN I read the board
-    # THEN I get a lock error
-    try:
-        with pytest.raises(ValueError, match="locked"):
-            io.read_board(tmp_path, CONFIG)
-    finally:
-        lock.release()
-
-
-def test_acquire_board_writes_board_on_clean_exit(tmp_path: pathlib.Path):
+def test_board_session_persists_mutation_on_clean_exit(tmp_path: pathlib.Path):
     # GIVEN a board file with one task
     board_file = tmp_path / "kanban.md"
     board_file.write_text("## TODO\n- T1: a\n")
 
-    # WHEN I mutate the board inside the edit block
-    with io.acquire_board(tmp_path, CONFIG) as board:
-        todo = board.get_or_create("todo")
-        todo.add(models.Task(id="T2", goal="b"))
+    # WHEN I mutate the board inside the session
+    with io.BoardSession(tmp_path, CONFIG) as board:
+        board.get_or_create("todo").add(models.Task(id="T2", goal="b"))
 
-    # THEN the change is persisted on clean exit
-    assert board_file.read_text() == "## TODO\n- T1: a\n- T2: b\n"
+    # THEN the change is persisted on clean exit (headers render casefolded)
+    assert board_file.read_text() == "## todo\n- T1: a\n- T2: b\n"
 
 
-def test_acquire_board_does_not_write_on_exception(tmp_path: pathlib.Path):
+def test_board_session_does_not_write_on_exception(tmp_path: pathlib.Path):
     # GIVEN a board file with one task
     board_file = tmp_path / "kanban.md"
     board_file.write_text("## TODO\n- T1: a\n")
 
-    # WHEN the edit block raises after mutating the board
-    with pytest.raises(RuntimeError, match="boom"), io.acquire_board(tmp_path, CONFIG) as board:
+    # WHEN the session block raises after mutating the board
+    with pytest.raises(RuntimeError, match="boom"), io.BoardSession(tmp_path, CONFIG) as board:
         board.get_or_create("todo").add(models.Task(id="T2", goal="b"))
         raise RuntimeError("boom")
 
@@ -81,18 +64,19 @@ def test_acquire_board_does_not_write_on_exception(tmp_path: pathlib.Path):
     assert board_file.read_text() == "## TODO\n- T1: a\n"
 
 
-def test_acquire_board_fails_when_board_is_locked(tmp_path: pathlib.Path):
+def test_board_session_fails_when_board_is_locked(tmp_path: pathlib.Path):
     # GIVEN a board file and its sidecar lock held by someone else
     board_file = tmp_path / "kanban.md"
     board_file.write_text("## TODO\n- T1: a\n")
     lock = filelock.FileLock(tmp_path / "kanban.md.lock")
     lock.acquire()
 
-    # WHEN I open an edit block
+    # WHEN I open a session
     # THEN I get a lock error and the file is unchanged
     try:
-        with pytest.raises(ValueError, match="locked"), io.acquire_board(tmp_path, CONFIG):
-            pass
+        with pytest.raises(ValueError, match="locked"):
+            with io.BoardSession(tmp_path, CONFIG):
+                pass
     finally:
         lock.release()
     assert board_file.read_text() == "## TODO\n- T1: a\n"

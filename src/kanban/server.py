@@ -9,14 +9,16 @@ from fastmcp import FastMCP
 from . import io, kanban, models
 
 # Canonical section order. `Info` holds epic-wide context, not tasks.
-SECTION_NAMES = frozenset([
-    "todo",
-    "refined",
-    "in progress",
-    "rejected",
-    "blocked",
-    "done",
-])
+SECTION_NAMES = frozenset(
+    [
+        "todo",
+        "refined",
+        "in progress",
+        "rejected",
+        "blocked",
+        "done",
+    ]
+)
 PERMITTED_MOVES = {
     "todo": frozenset(["refined", "rejected"]),
     "refined": frozenset(["in progress", "rejected"]),
@@ -42,17 +44,14 @@ def list_tasks(board_path: str, sections: list[str] | None = None) -> dict[str, 
     Returns:
         Tasks grouped by lowercased section. Section requested that don't exist are dropped.
     """
-    board = io.load_board(pathlib.Path(board_path), config)
+    with io.BoardSession(pathlib.Path(board_path), config) as board:
+        if sections is None:
+            wanted = config.sections
+        else:
+            wanted = {canonized for s in sections if (canonized := config.canonize(s)) is not None}
+        result = {title: [t.id for t in s.tasks.values()] for title, s in board.sections.items() if title in wanted}
+    return result
 
-    if sections is None:
-        wanted = config.sections
-    else:
-        wanted = {canonized for s in sections if (canonized := config.canonize(s)) is not None}
-    return {
-        title: [t.id for t in s.tasks.values()]
-        for title, s in board.sections.items()
-        if title in wanted
-    }
 
 @mcp.tool
 def insert_task(
@@ -74,11 +73,10 @@ def insert_task(
     Returns:
         Task ID for the newly inserted task.
     """
-    path = pathlib.Path(board_path)
-    board = io.load_board(path, config)
-    new_id = kanban.insert_task(config, board, goal, is_after or [], is_before or [])
-    io.write_board(path, board)
+    with io.BoardSession(pathlib.Path(board_path), config) as board:
+        new_id = kanban.insert_task(config, board, goal, is_after or [], is_before or [])
     return new_id
+
 
 @mcp.tool
 def move_task(board_path: str, id: str, target: str) -> None:
@@ -92,10 +90,8 @@ def move_task(board_path: str, id: str, target: str) -> None:
     Raises:
         ValueError: If the task cannot be moved to the targeted section.
     """
-    path = pathlib.Path(board_path)
-    board = io.load_board(path, config)
-    kanban.move_task(config, board, id, target)
-    io.write_board(path, board)
+    with io.BoardSession(pathlib.Path(board_path), config) as board:
+        kanban.move_task(config, board, id, target)
 
 
 @mcp.tool
@@ -119,10 +115,8 @@ def split_task(board_path: str, id: str, goals: list[str]) -> list[str]:
         ValueError: If the task is unknown, goals are empty, or the split is
             not permitted from the task's section.
     """
-    path = pathlib.Path(board_path)
-    board = io.load_board(path, config)
-    new_ids = kanban.split_task(config, board, id, goals)
-    io.write_board(path, board)
+    with io.BoardSession(pathlib.Path(board_path), config) as board:
+        new_ids = kanban.split_task(config, board, id, goals)
     return new_ids
 
 
