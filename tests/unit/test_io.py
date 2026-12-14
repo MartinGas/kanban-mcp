@@ -1,4 +1,4 @@
-"""Unit tests for kanban.io parsing and board path resolution."""
+"""Unit tests for kanban.io: BoardSession interface first, markdown helpers last."""
 
 import pathlib
 
@@ -20,7 +20,8 @@ def grouping(board: models.Board) -> dict[str, set[str]]:
 def test_enter_loads_board_from_directory(tmp_path: pathlib.Path):
     # GIVEN a regular board file with an unowned section
     (tmp_path / "kanban.md").write_text(
-        "# Epic\n\n## TODO\n- T1: write parser\n- T2: wire server ?T1\n\n## Info\n- note: not owned\n\n## Done\n- T0: init\n"
+        "# Epic\n\n## TODO\n- T1: write parser\n- T2: wire server ?T1\n"
+        "\n## Info\n- note: not owned\n\n## Done\n- T0: init\n"
     )
 
     # WHEN I enter a session
@@ -85,6 +86,17 @@ def test_enter_fails_when_board_locked(tmp_path: pathlib.Path):
             io.BoardSession(tmp_path, CONFIG).__enter__()
     finally:
         lock.release()
+
+
+def test_enter_rejects_md_file_without_todo_section(tmp_path: pathlib.Path):
+    # GIVEN an existing .md file without a TODO section
+    board_file = tmp_path / "notes.md"
+    board_file.write_text("# Notes\n\n## Done\n- T1: x\n")
+
+    # WHEN I enter a session
+    # THEN I get a helpful error
+    with pytest.raises(ValueError, match="no TODO section"):
+        io.BoardSession(board_file, CONFIG).__enter__()
 
 
 def test_exit_persists_mutations(tmp_path: pathlib.Path):
@@ -162,11 +174,8 @@ def test_exit_preserves_unmanaged_content_and_appends_missing_sections(tmp_path:
     )
 
 
-def test_load_board_accepts_manual_ids_and_excludes_them_from_next_id(tmp_path: pathlib.Path):
-    board_file = tmp_path / "kanban.md"
-    board_file.write_text("## TODO\n- T1a: manual\n- T3: auto\n")
-
-    board = io.load_board(board_file, CONFIG)
+def test_parse_markdown_excludes_manual_ids_from_next_id():
+    board = io._parse_markdown(["## TODO", "- T1a: manual", "- T3: auto"], CONFIG)
 
     todo = board.section("todo")
     assert todo is not None
@@ -176,11 +185,9 @@ def test_load_board_accepts_manual_ids_and_excludes_them_from_next_id(tmp_path: 
     assert board.next_id == 4  # T1a is a valid id but does not feed the counter
 
 
-def test_load_board_drops_unknown_dependency_ids(tmp_path: pathlib.Path):
-    board_file = tmp_path / "kanban.md"
-    board_file.write_text("## TODO\n- T1: a ?T99\n- T2: b\n")
+def test_parse_markdown_drops_unknown_dependency_ids():
+    board = io._parse_markdown(["## TODO", "- T1: a ?T99", "- T2: b"], CONFIG)
 
-    board = io.load_board(board_file, CONFIG)
     todo = board.section("todo")
     assert todo is not None
     task = todo.task("T1")
@@ -189,11 +196,9 @@ def test_load_board_drops_unknown_dependency_ids(tmp_path: pathlib.Path):
     assert task.after == []
 
 
-def test_load_board_keeps_bare_trailing_question_in_goal(tmp_path: pathlib.Path):
-    board_file = tmp_path / "kanban.md"
-    board_file.write_text("## TODO\n- T1: is this really?\n")
+def test_parse_markdown_keeps_bare_trailing_question_in_goal():
+    board = io._parse_markdown(["## TODO", "- T1: is this really?"], CONFIG)
 
-    board = io.load_board(board_file, CONFIG)
     todo = board.section("todo")
     assert todo is not None
     task = todo.task("T1")
@@ -202,11 +207,9 @@ def test_load_board_keeps_bare_trailing_question_in_goal(tmp_path: pathlib.Path)
     assert task.goal == "is this really?"
 
 
-def test_load_board_parses_dependency_marker(tmp_path: pathlib.Path):
-    board_file = tmp_path / "kanban.md"
-    board_file.write_text("## TODO\n- T1: write parser\n- T3: c\n- T2: wire server ?T1, T3 \n")
+def test_parse_markdown_parses_dependency_marker():
+    board = io._parse_markdown(["## TODO", "- T1: write parser", "- T3: c", "- T2: wire server ?T1, T3 "], CONFIG)
 
-    board = io.load_board(board_file, CONFIG)
     todo = board.section("todo")
     assert todo is not None
     t1 = todo.task("T1")
@@ -218,19 +221,9 @@ def test_load_board_parses_dependency_marker(tmp_path: pathlib.Path):
     assert t2.after == ["t1", "t3"]  # stored casefolded: case-insensitive by construction
 
 
-def test_load_board_rejects_existing_md_file_without_todo_section(tmp_path: pathlib.Path):
-    board_file = tmp_path / "notes.md"
-    board_file.write_text("# Notes\n\n## Done\n- T1: x\n")
+def test_parse_markdown_trailing_word_after_question_is_a_dependency_marker():
+    board = io._parse_markdown(["## TODO", "- foo: dep", "- T1: a ?foo"], CONFIG)
 
-    with pytest.raises(ValueError, match="no TODO section"):
-        io.load_board(board_file, CONFIG)
-
-
-def test_load_board_trailing_word_after_question_is_a_dependency_marker(tmp_path: pathlib.Path):
-    board_file = tmp_path / "kanban.md"
-    board_file.write_text("## TODO\n- foo: dep\n- T1: a ?foo\n")
-
-    board = io.load_board(board_file, CONFIG)
     todo = board.section("todo")
     assert todo is not None
     task = todo.task("T1")
