@@ -22,7 +22,7 @@ def grouping(board: models.Board) -> dict[str, set[str]]:
 def test_enter_loads_board_from_directory(tmp_path: pathlib.Path):
     # GIVEN a regular board file with an unowned section
     (tmp_path / "kanban.md").write_text(
-        "# Epic\n\n## TODO\n- T1: write parser\n- T2: wire server ?T1\n"
+        "# Epic\n\n## TODO\n- T1: write parser\n- T2: wire server ?T1\n- T9a: manual\n"
         "\n## Info\n- note: not owned\n\n## Done\n- T0: init\n"
     )
 
@@ -30,8 +30,9 @@ def test_enter_loads_board_from_directory(tmp_path: pathlib.Path):
     board = io.BoardSession(tmp_path, CONFIG).__enter__()
 
     # THEN owned sections load casefolded, unowned content is dropped, markers parse
-    assert grouping(board) == {"todo": {"T1", "T2"}, "done": {"T0"}}
+    assert grouping(board) == {"todo": {"T1", "T2", "T9a"}, "done": {"T0"}}
     assert board.lookup("T2")[1].after == ["t1"]
+    assert board.next_id == 3  # T9a is a valid id but does not feed the counter
 
 
 def test_enter_accepts_md_file_path(tmp_path: pathlib.Path):
@@ -58,8 +59,8 @@ def test_enter_yields_empty_board(tmp_path: pathlib.Path):
 
 
 def test_enter_orders_tasks_by_dependencies(tmp_path: pathlib.Path):
-    # GIVEN a board where a dependent is listed before its dependency
-    (tmp_path / "kanban.md").write_text("## TODO\n- T2: wire server ?T1\n- T1: write parser\n")
+    # GIVEN a board where a dependent (with an unknown id in its marker) is listed before its dependency
+    (tmp_path / "kanban.md").write_text("## TODO\n- T2: wire server ?T1,T99\n- T1: write parser\n")
 
     # WHEN I enter a session
     board = io.BoardSession(tmp_path, CONFIG).__enter__()
@@ -165,139 +166,35 @@ def test_exit_preserves_unmanaged_content_and_appends_missing_sections(tmp_path:
     )
 
 
-def test_parse_markdown_excludes_manual_ids_from_next_id():
-    board = io._parse_markdown(["## TODO", "- T1a: manual", "- T3: auto"], CONFIG)
+def test_parse_task_parses_dependency_marker():
+    # GIVEN a task bullet with a multi-id marker and trailing whitespace
+    # WHEN I parse the line
+    task = io._parse_task("- T2: wire server ?T1, T3 ")
 
-    todo = board.section("todo")
-    assert todo is not None
-    task = todo.task("T1a")
+    # THEN the goal is stripped of the marker and deps are stored casefolded
     assert task is not None
-    assert task.goal == "manual"
-    assert board.next_id == 4  # T1a is a valid id but does not feed the counter
+    assert task.goal == "wire server"
+    assert task.after == ["t1", "t3"]
 
 
-def test_parse_markdown_drops_unknown_dependency_ids():
-    board = io._parse_markdown(["## TODO", "- T1: a ?T99", "- T2: b"], CONFIG)
+def test_parse_task_trailing_word_after_question_is_a_dependency_marker():
+    # GIVEN a marker with a non-T id
+    task = io._parse_task("- T1: a ?foo")
 
-    todo = board.section("todo")
-    assert todo is not None
-    task = todo.task("T1")
+    # THEN any word after ? counts as a dependency
     assert task is not None
-
-    assert task.after == []
-
-
-def test_parse_markdown_keeps_bare_trailing_question_in_goal():
-    board = io._parse_markdown(["## TODO", "- T1: is this really?"], CONFIG)
-
-    todo = board.section("todo")
-    assert todo is not None
-    task = todo.task("T1")
-    assert task is not None
-
-    assert task.goal == "is this really?"
-
-
-def test_parse_markdown_parses_dependency_marker():
-    board = io._parse_markdown(["## TODO", "- T1: write parser", "- T3: c", "- T2: wire server ?T1, T3 "], CONFIG)
-
-    todo = board.section("todo")
-    assert todo is not None
-    t1 = todo.task("T1")
-    t2 = todo.task("T2")
-    assert t1 is not None and t2 is not None
-
-    assert t1.after == []  # no marker, no dependencies
-    assert t2.goal == "wire server"  # whitespace around the marker is stripped
-    assert t2.after == ["t1", "t3"]  # stored casefolded: case-insensitive by construction
-
-
-def test_parse_markdown_trailing_word_after_question_is_a_dependency_marker():
-    board = io._parse_markdown(["## TODO", "- foo: dep", "- T1: a ?foo"], CONFIG)
-
-    todo = board.section("todo")
-    assert todo is not None
-    task = todo.task("T1")
-    assert task is not None
-
     assert task.after == ["foo"]
 
 
-def test_parse_markdown_extracts_correct_headings_orderless():
-    text = """# Epic title
+def test_parse_task_keeps_bare_trailing_question_in_goal():
+    # GIVEN a goal ending in a bare question mark
+    task = io._parse_task("- T1: is this really?")
 
-## TODO
-
-## Info
-not an owned section
-
-## In PROGRESS
-
-## DONE
-"""
-    board = io._parse_markdown(text.splitlines(), CONFIG)
-
-    assert set(board.sections) == {"todo", "in progress", "done"}
+    # THEN it stays in the goal, no dependency
+    assert task is not None
+    assert task.goal == "is this really?"
+    assert task.after == []
 
 
-def test_parse_markdown_groups_tasks_correctly_unordered():
-    text = """## TODO
-- T1: write parser
-- T2: wire server
-a stray line
-
-## In PROGRESS
-- T3: ship it
-"""
-    board = io._parse_markdown(text.splitlines(), CONFIG)
-
-    assert grouping(board) == {
-        "todo": {"T1", "T2"},
-        "in progress": {"T3"},
-    }
-
-
-def test_parse_markdown_ignores_tasks_under_non_owned_section():
-    text = """## TODO
-- T1: write parser
-
-## Info
-- T9: not a task of any owned section
-"""
-    board = io._parse_markdown(text.splitlines(), CONFIG)
-
-    assert grouping(board) == {"todo": {"T1"}}
-
-
-def test_merge_appends_board_sections_missing_from_file():
-    lines = ["## todo\n", "- T1: x\n"]
-    board = models.Board(
-        sections=[
-            models.Section("todo", [models.Task(id="T1", goal="x")]),
-            models.Section("done", [models.Task(id="T1", goal="x")]),
-        ]
-    )
-
-    assert "".join(io._merged_lines(lines, board)) == "## todo\n- T1: x\n## done\n- T1: x\n"
-
-
-def test_merge_preserves_unmanaged_content_and_overlays_owned():
-    lines = [
-        "# Epic\n",
-        "\n",
-        "## TODO\n",
-        "- T1: old\n",
-        "## Info\n",
-        "some prose\n",
-        "- note: not owned\n",
-        "\n",
-    ]
-    board = models.Board(
-        sections=[
-            models.Section("todo", [models.Task(id="T1", goal="new"), models.Task(id="T2", goal="added")]),
-        ]
-    )
-
-    assert "".join(io._merged_lines(lines, board)) == (
-        "# Epic\n\n## todo\n- T1: new\n- T2: added\n## Info\nsome prose\n- note: not owned\n\n"
-    )
+def test_parse_task_returns_none_for_non_task_line():
+    assert io._parse_task("some prose") is None

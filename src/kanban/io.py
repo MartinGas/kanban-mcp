@@ -97,7 +97,12 @@ class BoardSession:
         if not self._board_file.exists():
             return models.Board()
         with self._board_file.open() as file:
-            return _parse_markdown(file.readlines(), self._config)
+            board = _parse_markdown(file.readlines(), self._config)
+
+        for section in board.sections.values():
+            section.order_by_after()
+
+        return board
 
     def _write(self) -> None:
         """Write the board file atomically (called on clean exit, under lock).
@@ -162,8 +167,6 @@ def _parse_markdown(lines: Iterable[str], config: models.Config) -> models.Board
     for section in board.sections.values():
         for task in section.tasks.values():
             task.after = [d for d in task.after if d in known_ids]
-
-        section.order_by_after()
 
     return board
 
