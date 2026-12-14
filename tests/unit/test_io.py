@@ -12,6 +12,8 @@ CONFIG = models.Config(
     permitted_moves={"todo": frozenset({"in progress", "rejected"})},
 )
 
+io.BoardSession.LOCK_TIMEOUT_SECONDS = 1  # shorten time to fail for tests
+
 
 def grouping(board: models.Board) -> dict[str, set[str]]:
     return {title: {t.id for t in s.tasks.values()} for title, s in board.sections.items()}

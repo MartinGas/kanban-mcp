@@ -44,7 +44,7 @@ class BoardSession:
     For now: read-only access also writes the file.
     """
 
-    LOCK_TIMEOUT_SECONDS = 10
+    LOCK_TIMEOUT_SECONDS: int = 10
     """Time in seconds after which an error will be raised if the lock isn't acquired."""
 
     def __init__(self, path: pathlib.Path, config: models.Config) -> None:
