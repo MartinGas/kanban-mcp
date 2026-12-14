@@ -15,6 +15,7 @@ CONFIG = models.Config(
     },
 )
 
+
 def grouping(board: models.Board) -> dict[str, set[str]]:
     return {title: {t.id for t in s.tasks.values()} for title, s in board.sections.items()}
 
@@ -132,6 +133,7 @@ def test_split_task_seeds_todo_even_from_other_sections():
     assert new_ids == ["T2"]
     assert grouping(board) == {"refined": set(), "todo": {"T2"}, "rejected": {"T1"}}
 
+
 def test_split_task_appends_children_after_existing_todo_tasks():
     t1 = models.Task(id="T1", goal="write parser")
     board = models.Board(sections=[models.Section("todo", [t1, models.Task(id="T2", goal="other")])])
@@ -141,6 +143,7 @@ def test_split_task_appends_children_after_existing_todo_tasks():
 
     assert new_ids == ["T3", "T4", "T5"]
     assert grouping(board) == {"todo": {"T2", "T3", "T4", "T5"}, "rejected": {"T1"}}
+
 
 def test_split_task_unknown_id_raises_and_leaves_board_untouched():
     t1 = models.Task(id="T1", goal="write parser")
@@ -230,10 +233,12 @@ def test_insert_task_unknown_dependency_id_raises_and_leaves_board_untouched():
 
 
 def test_insert_task_may_depend_on_task_in_another_section():
-    board = models.Board(sections=[
-        models.Section("todo"),
-        models.Section("done", [models.Task(id="T0", goal="init")]),
-    ])
+    board = models.Board(
+        sections=[
+            models.Section("todo"),
+            models.Section("done", [models.Task(id="T0", goal="init")]),
+        ]
+    )
 
     new_id = kanban.insert_task(CONFIG, board, "ship it", is_after=["T0"], is_before=[])
 
@@ -278,10 +283,12 @@ def test_insert_task_unknown_before_id_raises_and_leaves_board_untouched():
 
 def test_insert_task_may_precede_task_in_another_section():
     # GIVEN a board with T0 in done and an empty todo
-    board = models.Board(sections=[
-        models.Section("todo"),
-        models.Section("done", [models.Task(id="T0", goal="init")]),
-    ])
+    board = models.Board(
+        sections=[
+            models.Section("todo"),
+            models.Section("done", [models.Task(id="T0", goal="init")]),
+        ]
+    )
 
     # WHEN I insert a task that should come before T0
     new_id = kanban.insert_task(CONFIG, board, "plan epic", is_after=[], is_before=["T0"])

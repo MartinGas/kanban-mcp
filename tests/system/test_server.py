@@ -37,6 +37,7 @@ def make_board(tmp_path: pathlib.Path) -> pathlib.Path:
 
 def query_ids(path: pathlib.Path) -> dict[str, list[str]]:
     """WHEN step helper: query the task identifiers via the MCP server."""
+
     async def run():
         async with Client(server.mcp) as client:
             return (await client.call_tool("list_tasks", {"board_path": str(path)})).data
@@ -156,6 +157,7 @@ def test_move_task_to_disallowed_section_errors_helpfully(tmp_path: pathlib.Path
         asyncio.run(run())
     assert path.read_text() == BOARD_MD  # board file untouched on error
 
+
 def test_add_move_split(tmp_path: pathlib.Path):
     # GIVEN a pre-existing board (T1, T2 in TODO; T3 in progress; T0 done)
     path = make_board(tmp_path)
@@ -215,12 +217,8 @@ def test_insert_with_dependency_orders_todo_and_persists_marker(tmp_path: pathli
     # WHEN I insert one task before T1 and one after T1 via the MCP tool
     async def run():
         async with Client(server.mcp) as client:
-            await client.call_tool(
-                "insert_task", {"board_path": str(path), "goal": "plan epic", "is_before": ["T1"]}
-            )
-            await client.call_tool(
-                "insert_task", {"board_path": str(path), "goal": "wire server", "is_after": ["T1"]}
-            )
+            await client.call_tool("insert_task", {"board_path": str(path), "goal": "plan epic", "is_before": ["T1"]})
+            await client.call_tool("insert_task", {"board_path": str(path), "goal": "wire server", "is_after": ["T1"]})
 
     asyncio.run(run())
 

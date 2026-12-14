@@ -212,7 +212,7 @@ class Section:
                     continue
 
                 if nxt_color == gray:
-                    return stack[stack.index(nxt):] + [nxt]
+                    return stack[stack.index(nxt) :] + [nxt]
 
                 if (found := visit(nxt)) is not None:
                     return found

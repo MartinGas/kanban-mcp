@@ -23,6 +23,7 @@ def test_section_add_inserts_task():
     assert section.task("t1") is task
     assert list(section.tasks) == ["t2", "t1"]
 
+
 def test_section_add_replaces_existing_task_with_same_id():
     section = models.Section("todo", [models.Task(id="T1", goal="old")])
     replacement = models.Task(id="t1", goal="new")
@@ -101,6 +102,7 @@ def test_board_lookup_raises_for_unknown_id():
     with pytest.raises(ValueError, match="unknown task: 'T99'"):
         board.lookup("T99")
 
+
 def test_config_happy_path_casefolds_fixed_section_names():
     config = models.Config(
         sections=frozenset({"TODO", "Rejected", "done"}),
@@ -151,11 +153,14 @@ def test_section_order_by_after_puts_dependencies_first():
 def test_section_order_by_after_is_stable():
     # Once T1 is placed, T2 is ready and must keep its original position ahead
     # of the free task T3 (a free-tasks-first order would give T1, T3, T2).
-    section = models.Section("todo", [
-        models.Task(id="T2", goal="b", after=["T1"]),
-        models.Task(id="T1", goal="a"),
-        models.Task(id="T3", goal="c"),
-    ])
+    section = models.Section(
+        "todo",
+        [
+            models.Task(id="T2", goal="b", after=["T1"]),
+            models.Task(id="T1", goal="a"),
+            models.Task(id="T3", goal="c"),
+        ],
+    )
 
     section.order_by_after()
 
@@ -163,10 +168,13 @@ def test_section_order_by_after_is_stable():
 
 
 def test_section_order_by_after_ignores_unknown_ids():
-    section = models.Section("todo", [
-        models.Task(id="T1", goal="a", after=["T99"]),
-        models.Task(id="T2", goal="b"),
-    ])
+    section = models.Section(
+        "todo",
+        [
+            models.Task(id="T1", goal="a", after=["T99"]),
+            models.Task(id="T2", goal="b"),
+        ],
+    )
 
     section.order_by_after()
 
@@ -184,15 +192,18 @@ def test_section_find_cycle_empty_section_has_no_cycle():
 
 def test_section_find_cycle_acyclic_tasks_have_no_cycle():
     # GIVEN a chain (T1->T2->T3) and a diamond (T4->T5,T6->T7), both acyclic
-    section = models.Section("todo", [
-        models.Task(id="T1", goal="a", after=["T2"]),
-        models.Task(id="T2", goal="b", after=["T3"]),
-        models.Task(id="T3", goal="c"),
-        models.Task(id="T4", goal="d", after=["T5", "T6"]),
-        models.Task(id="T5", goal="e", after=["T7"]),
-        models.Task(id="T6", goal="f", after=["T7"]),
-        models.Task(id="T7", goal="g"),
-    ])
+    section = models.Section(
+        "todo",
+        [
+            models.Task(id="T1", goal="a", after=["T2"]),
+            models.Task(id="T2", goal="b", after=["T3"]),
+            models.Task(id="T3", goal="c"),
+            models.Task(id="T4", goal="d", after=["T5", "T6"]),
+            models.Task(id="T5", goal="e", after=["T7"]),
+            models.Task(id="T6", goal="f", after=["T7"]),
+            models.Task(id="T7", goal="g"),
+        ],
+    )
 
     # WHEN I look for a cycle
     # THEN there is none
@@ -210,10 +221,13 @@ def test_section_find_cycle_detects_self_loop():
 
 def test_section_find_cycle_detects_two_task_cycle():
     # GIVEN T1 and T2 depending on each other
-    section = models.Section("todo", [
-        models.Task(id="T1", goal="a", after=["T2"]),
-        models.Task(id="T2", goal="b", after=["T1"]),
-    ])
+    section = models.Section(
+        "todo",
+        [
+            models.Task(id="T1", goal="a", after=["T2"]),
+            models.Task(id="T2", goal="b", after=["T1"]),
+        ],
+    )
 
     # WHEN I look for a cycle
     # THEN the loop is reported, closed (first id repeated at the end)
@@ -222,13 +236,16 @@ def test_section_find_cycle_detects_two_task_cycle():
 
 def test_section_find_cycle_detects_cycle_hidden_among_other_tasks():
     # GIVEN a mostly acyclic section with one 3-cycle among it
-    section = models.Section("todo", [
-        models.Task(id="T1", goal="a", after=["T2"]),
-        models.Task(id="T2", goal="b", after=["T3"]),
-        models.Task(id="T3", goal="c", after=["T1"]),  # cycle t1 -> t2 -> t3 -> t1
-        models.Task(id="T4", goal="d", after=["T1"]),
-        models.Task(id="T5", goal="e"),
-    ])
+    section = models.Section(
+        "todo",
+        [
+            models.Task(id="T1", goal="a", after=["T2"]),
+            models.Task(id="T2", goal="b", after=["T3"]),
+            models.Task(id="T3", goal="c", after=["T1"]),  # cycle t1 -> t2 -> t3 -> t1
+            models.Task(id="T4", goal="d", after=["T1"]),
+            models.Task(id="T5", goal="e"),
+        ],
+    )
 
     # WHEN I look for a cycle
     # THEN it is found
