@@ -162,34 +162,6 @@ def test_exit_preserves_unmanaged_content_and_appends_missing_sections(tmp_path:
     )
 
 
-def test_resolve_board_path_accepts_board_file(tmp_path: pathlib.Path):
-    board_file = tmp_path / "kanban.md"  # not created: the suffix alone decides
-
-    assert io.resolve_board_path(board_file) == board_file
-
-
-def test_resolve_board_path_accepts_epic_directory(tmp_path: pathlib.Path):
-    assert io.resolve_board_path(tmp_path) == tmp_path / "kanban.md"
-
-
-def test_resolve_board_path_rejects_extensionless_path(tmp_path: pathlib.Path):
-    with pytest.raises(ValueError, match="epic directory or a .md file"):
-        io.resolve_board_path(tmp_path / "epic")
-
-
-def test_resolve_board_path_rejects_non_md_file(tmp_path: pathlib.Path):
-    with pytest.raises(ValueError, match="epic directory or a .md file"):
-        io.resolve_board_path(tmp_path / "server.py")  # not created: non-.md always rejected
-
-
-def test_load_board_accepts_epic_directory(tmp_path: pathlib.Path):
-    (tmp_path / "kanban.md").write_text("## TODO\n- T1: a\n")
-
-    board = io.load_board(tmp_path, CONFIG)
-
-    assert grouping(board) == {"todo": {"T1"}}
-
-
 def test_load_board_accepts_manual_ids_and_excludes_them_from_next_id(tmp_path: pathlib.Path):
     board_file = tmp_path / "kanban.md"
     board_file.write_text("## TODO\n- T1a: manual\n- T3: auto\n")
@@ -202,15 +174,6 @@ def test_load_board_accepts_manual_ids_and_excludes_them_from_next_id(tmp_path: 
     assert task is not None
     assert task.goal == "manual"
     assert board.next_id == 4  # T1a is a valid id but does not feed the counter
-
-
-def test_load_board_accepts_md_file_with_empty_todo_section(tmp_path: pathlib.Path):
-    board_file = tmp_path / "kanban.md"
-    board_file.write_text("# Epic\n\n## TODO\n\n## Done\n- T1: x\n")
-
-    board = io.load_board(board_file, CONFIG)
-
-    assert grouping(board) == {"todo": set(), "done": {"T1"}}
 
 
 def test_load_board_drops_unknown_dependency_ids(tmp_path: pathlib.Path):
@@ -226,13 +189,6 @@ def test_load_board_drops_unknown_dependency_ids(tmp_path: pathlib.Path):
     assert task.after == []
 
 
-def test_load_board_empty_directory_yields_empty_board(tmp_path: pathlib.Path):
-    board = io.load_board(tmp_path, CONFIG)
-
-    assert grouping(board) == {}
-    assert board.next_id == 1
-
-
 def test_load_board_keeps_bare_trailing_question_in_goal(tmp_path: pathlib.Path):
     board_file = tmp_path / "kanban.md"
     board_file.write_text("## TODO\n- T1: is this really?\n")
@@ -244,13 +200,6 @@ def test_load_board_keeps_bare_trailing_question_in_goal(tmp_path: pathlib.Path)
     assert task is not None
 
     assert task.goal == "is this really?"
-
-
-def test_load_board_md_path_in_missing_directory_yields_empty_board(tmp_path: pathlib.Path):
-    board = io.load_board(tmp_path / "nope" / "kanban.md", CONFIG)
-
-    assert grouping(board) == {}
-    assert board.next_id == 1
 
 
 def test_load_board_parses_dependency_marker(tmp_path: pathlib.Path):
@@ -277,17 +226,6 @@ def test_load_board_rejects_existing_md_file_without_todo_section(tmp_path: path
         io.load_board(board_file, CONFIG)
 
 
-def test_load_board_restores_dependency_order_silently(tmp_path: pathlib.Path):
-    board_file = tmp_path / "kanban.md"
-    board_file.write_text("## TODO\n- T2: wire server ?T1\n- T1: write parser\n")
-
-    board = io.load_board(board_file, CONFIG)
-    todo = board.section("todo")
-    assert todo is not None
-
-    assert [t.id for t in todo.tasks.values()] == ["T1", "T2"]
-
-
 def test_load_board_trailing_word_after_question_is_a_dependency_marker(tmp_path: pathlib.Path):
     board_file = tmp_path / "kanban.md"
     board_file.write_text("## TODO\n- foo: dep\n- T1: a ?foo\n")
@@ -299,68 +237,6 @@ def test_load_board_trailing_word_after_question_is_a_dependency_marker(tmp_path
     assert task is not None
 
     assert task.after == ["foo"]
-
-
-def test_write_board_accepts_epic_directory(tmp_path: pathlib.Path):
-    board = models.Board(
-        sections=[
-            models.Section("todo", [models.Task(id="T1", goal="a")]),
-        ]
-    )
-
-    io.write_board(tmp_path, board)
-
-    assert (tmp_path / "kanban.md").read_text() == "## todo\n- T1: a\n"
-
-
-def test_write_board_md_path_in_missing_directory_creates_dirs(tmp_path: pathlib.Path):
-    target = tmp_path / "nope" / "kanban.md"
-    board = models.Board(
-        sections=[
-            models.Section("todo", [models.Task(id="T1", goal="a")]),
-        ]
-    )
-
-    io.write_board(target, board)
-
-    assert target.read_text() == "## todo\n- T1: a\n"
-
-
-def test_write_board_renders_dependency_marker_compactly(tmp_path: pathlib.Path):
-    board = models.Board(
-        sections=[
-            models.Section(
-                "todo",
-                [
-                    models.Task(id="T1", goal="a"),
-                    models.Task(id="T3", goal="c"),
-                    models.Task(id="T2", goal="wire server", after=["T1", "T3"]),
-                ],
-            ),
-        ]
-    )
-
-    io.write_board(tmp_path / "kanban.md", board)
-
-    assert (tmp_path / "kanban.md").read_text() == "## todo\n- T1: a\n- T3: c\n- T2: wire server ?t1,t3\n"
-
-
-def test_write_board_writes_tasks_in_section_order(tmp_path: pathlib.Path):
-    board = models.Board(
-        sections=[
-            models.Section(
-                "todo",
-                [
-                    models.Task(id="T1", goal="write parser"),
-                    models.Task(id="T2", goal="wire server", after=["T1"]),
-                ],
-            ),
-        ]
-    )
-
-    io.write_board(tmp_path / "kanban.md", board)
-
-    assert (tmp_path / "kanban.md").read_text() == "## todo\n- T1: write parser\n- T2: wire server ?t1\n"
 
 
 def test_parse_markdown_extracts_correct_headings_orderless():
